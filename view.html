@@ -404,7 +404,7 @@ function facadeMaterial() {
             float ww = kind < .5 ? .36 : kind < 1.5 ? .42 + .12 * vr : kind < 2.5 ? .96 : .3;
             float wh = kind < .5 ? .55 : kind < 1.5 ? .5 : kind < 2.5 ? .78 : .52;
             float faceId = h21(vec2(floor(atan(nrm.z, nrm.x) * 1.27 + .5) + seed * 3.7, seed));
-            float blank = (kind < 1.5 && faceId < .3) ? 0. : 1.;
+            float blank = (kind < 1.5 && faceId < .3 && fract(kind * 10. + .001) < .25) ? 0. : 1.;   // kind 1.05：新住宅楼，四面都有窗
             float px = max(fwidth(vWPos.y), fwidth(u)) + 1e-4;
             // 窗距在屏幕上小于约 10 像素就淡掉（远处的楼是一整面墙的颜色，不是一张方格纸）
             float detail = 1. - smoothstep(.09, .22, px / min(fh, pitch));
@@ -580,7 +580,7 @@ function buildBuildings(B) {
   const TILE = MAP ? [[0.79, 0.82, 0.88], [0.74, 0.77, 0.84], [0.84, 0.80, 0.76]]
             : TOY ? [[0.38, 0.50, 0.68], [0.32, 0.42, 0.58], [0.82, 0.44, 0.30]]
                    : [[0.30, 0.31, 0.34], [0.27, 0.28, 0.31], [0.47, 0.27, 0.21]];       // 石板瓦（多）、深石板、红陶瓦
-  for (const [base, top, ring, holes, P5] of B.simple) {
+  for (const [base, top, ring, holes, P5, look] of B.simple) {
     n++;
     if (B.ben && top > 40 && benHit(ring[0] / 10, -ring[1] / 10)) continue;
     if (MODS.some(m => m.r && top - base > m.cut && Math.hypot(ring[0] / 10 - m.x, ring[1] / 10 - m.y) < m.r + 6)) continue;
@@ -588,7 +588,8 @@ function buildBuildings(B) {
     const [cx, cz] = rings[0][0], dy = drop(cx, cz), y0 = base - dy;
     let y1 = top - dy;
     if (clearR && rings[0].some(([x, z]) => Math.hypot(x, z) < clearR)) y1 = Math.max(y0 + 1, Math.min(y1, eye - 1.5));
-    const [kind, wall, roof] = style(n, top - base, false);
+    // look = 'brick'：新盖的住宅楼（浅色砖墙、带阳台的那种），不按高度当成玻璃楼
+    const [kind, wall, roof] = look === 'brick' ? [1.05, jitter([0.74, 0.69, 0.60], n), jitter(PAL.lead, n + 1)] : style(n, top - base, false);
     info = [y0, kind, rnd(n, 7)];
     if (P5 && rings.length === 1) { pitched(rings[0], y0, P5, dy, wall, jitter(TILE[rnd(n, 9) < 0.7 ? 0 : rnd(n, 9) < 0.85 ? 1 : 2], n)); continue; }
     for (const r of rings) for (let i = 0; i < r.length; i++) {
@@ -601,6 +602,23 @@ function buildBuildings(B) {
     const all = contour.concat(...hs);
     for (const f of THREE.ShapeUtils.triangulateShape(contour, hs))
       tri(...f.map(i => [all[i].x, y1, all[i].y]), roof);
+  }
+  // 近景住宅的三角网屋面（buildings.py 按轮廓生成的规则坡屋顶）：直墙画到檐口，上面是连续的屋面
+  for (const R0 of B.roofs || []) {
+    n++;
+    const ring = []; for (let i = 0; i < R0.ring.length; i += 2) ring.push([R0.ring[i] / 10, -R0.ring[i + 1] / 10]);
+    const dy = drop(ring[0][0], ring[0][1]), y0 = R0.base - dy;
+    const [kind, wall] = style(n, 8, false);
+    const roof = jitter(TILE[rnd(n, 9) < 0.7 ? 0 : rnd(n, 9) < 0.85 ? 1 : 2], n);
+    info = [y0, kind, rnd(n, 7)];
+    const V = R0.v, vt = k => [V[k * 3] / 10, y0 + V[k * 3 + 2] / 10, -V[k * 3 + 1] / 10];
+    // 墙：沿轮廓（每米一个点）画到各点自己的高度——主楼到檐口，后加建那段矮一些
+    for (let i = 0; i < R0.nb; i++) {
+      const a = vt(i), b = vt((i + 1) % R0.nb);
+      quad([a[0], y0, a[2]], [b[0], y0, b[2]], b, a, wall);
+    }
+    info = [info[0], 9, info[2]];          // 屋面不画窗户
+    for (let i = 0; i < R0.f.length; i += 3) tri(vt(R0.f[i]), vt(R0.f[i + 1]), vt(R0.f[i + 2]), roof);
   }
   // 复杂屋顶：2 米阶梯体
   for (const b0 of B.complex) {   // （clearR：见上）
@@ -625,7 +643,8 @@ function buildBuildings(B) {
     const q = (r, c) => (r < 0 || c < 0 || r >= b.h || c >= b.w) ? 0 : b.q[r * b.w + c];
     const dy = drop(X0, Z0), Y = v => b.base + v - dy;
     let hMax = 0; for (const v of b.q) hMax = Math.max(hMax, v);
-    let [kind, wall, roof] = hMax > 60 ? style(n, hMax, false) : style(n, hMax, true);
+    // 低矮的（住宅，近景按 1 米格子画的连栋屋）用排屋的砖墙、石板瓦；其余按石头老建筑
+    let [kind, wall, roof] = hMax > 60 || hMax < 15 ? style(n, hMax, false) : style(n, hMax, true);
     // 大本钟周围 700 米内的石头老建筑（议会大厦、白厅、County Hall）夜里有泛光
     if (B.ben && hMax < 110 && Math.hypot(X0 + b.w * cell / 2 - B.ben.x, Z0 + b.h * cell / 2 + B.ben.y) < 700) {
       kind = 4; wall = jitter([0.70, 0.62, 0.47], n); roof = jitter([0.42, 0.43, 0.42], n);     // 议会大厦那种蜂蜜色石头
@@ -1654,7 +1673,7 @@ function buildGrid(meta, data, opts) {
   }
   // —— 第一遍：每格的高度、是不是水、是不是树 / 远处的楼 ——
   // cls：0 地面，2 树（换成树冠模型），3 建筑范围外的楼（换成楼块）
-  const Hh = new Float32Array(n), cls = new Uint8Array(n), RG = new Float32Array(n);
+  const Hh = new Float32Array(n), cls = new Uint8Array(n), RG = new Float32Array(n), roof = new Uint8Array(n);
   const inSkip = (x, z) => opts.skip && x > opts.skip.x0 && x < opts.skip.x1 && z > opts.skip.z0 && z < opts.skip.z1;
   const flatTol = cell < 5 ? 0.3 : 1.0, flatNeed = cell < 5 ? 3 : 2;
   for (let r = 0, i = 0; r < rows; r++) for (let c = 0; c < cols; c++, i++) {
@@ -1688,7 +1707,10 @@ function buildGrid(meta, data, opts) {
     if (isW || !isNaN(ub) || (d2 < 30 * 30 && !nearTree) || inSkip(x, z)) continue;
     const rel = h - base[i];
     const inZone = x > ZONE.x0 && x < ZONE.x1 && z > ZONE.z0 && z < ZONE.z1;
-    if (inZone) { if (rel > 2.5 && rough > 0.45) cls[i] = opts.bmask && opts.bmask[i] ? 4 : 2; }   // 4：贴着楼的树冠/杂物，压回地面但不画树       // 建筑已单独建模：剩下高出地面的基本是树
+    // OSM 缺房子的地方（dsmRoofs）：没轮廓、高出地面又"平整"的（坡屋顶是斜面，二阶差分小）认成屋顶，留在地形里涂瓦色；凹凸乱的才是树
+    const lapOf = () => (c > 0 && c < cols - 1 ? Math.abs(data[i - 1] + data[i + 1] - 2 * data[i]) : 0) + (r > 0 && r < rows - 1 ? Math.abs(data[i - cols] + data[i + cols] - 2 * data[i]) : 0);
+    if (inZone && opts.dsmRoofs && !(opts.bmask && opts.bmask[i]) && rel > 2.5 && rel < 30 && lapOf() / 10 < 1.6) roof[i] = 1;
+    else if (inZone) { if (rel > 2.5 && rough > 0.45) cls[i] = opts.bmask && opts.bmask[i] ? 4 : 2; }   // 4：贴着楼的树冠/杂物，压回地面但不画树       // 建筑已单独建模：剩下高出地面的基本是树
     else if (rel > 4) cls[i] = (rel >= 22 || flatN >= flatNeed) ? 3 : 2;   // 平顶的是楼，凹凸的是树
   }
   // 树和楼下面的地面：从周围的地面"渗"进去（比 15 格最小值更贴合坡地）
@@ -1729,9 +1751,13 @@ function buildGrid(meta, data, opts) {
     pos[i * 3] = x; pos[i * 3 + 1] = h - d2 / (2 * R) * (1 - K); pos[i * 3 + 2] = z;
     const inZone = x > ZONE.x0 && x < ZONE.x1 && z > ZONE.z0 && z < ZONE.z1;
     let [cr, cg, cb] = cls[i] === 2 && !TOY ? [0.30, 0.36, 0.22] : cls[i] === 3 ? [0.43, 0.42, 0.40] : colorFor(h, h - base[i], inZone, RG[i]);
+    if (roof[i]) {   // 从地形认出来的屋顶：一个街区一种瓦（石板灰 / 红瓦），每格一点深浅
+      const rn = hash2(Math.floor(x / 30), Math.floor(z / 30)), v = 0.9 + 0.2 * hash2(r * 0.37, c * 0.53);
+      [cr, cg, cb] = (rn < 0.55 ? [0.34, 0.35, 0.37] : rn < 0.85 ? [0.47, 0.29, 0.22] : [0.55, 0.45, 0.36]).map(k => k * v);
+    }
     // 公园、草地、树林（OSM）：地面涂成草绿，不再是一块灰
     const L = opts.land && opts.land[i] !== 3 ? opts.land[i] : 0;
-    if (L && !cls[i] && h >= 2.2) {
+    if (L && !cls[i] && !roof[i] && h >= 2.2) {
       const v = MAP ? 1 : 0.92 + 0.16 * hash2(r * 0.37, c * 0.53);       // 一点点深浅，不至于像一块绿布（地图风不要）
       [cr, cg, cb] = MAP ? (L === 2 ? [0.70 * v, 0.88 * v, 0.76 * v] : [0.77 * v, 0.92 * v, 0.82 * v])
                    : TOY ? (L === 2 ? [0.36 * v, 0.58 * v, 0.24 * v] : [0.52 * v, 0.74 * v, 0.30 * v])
@@ -2023,7 +2049,7 @@ async function loadSpot() {
     const sp = c2.getImageData(0, 0, cols * SC, rows * SC).data, W2 = cols * SC, H2 = rows * SC;
     bld.solidAt = (x, z) => { const c = Math.floor((x - x0) / cell * SC), r = Math.floor((z - z0) / cell * SC); return c >= 0 && r >= 0 && c < W2 && r < H2 && sp[(r * W2 + c) * 4 + 3] > 128; };
   }
-  terrain = [buildGrid(meta.near, near, { bmask, minDist: inBuilding ? meta.minDist : 15, floor: inBuilding ? 15 : eye - 1.6, bridges, ben: bld && bld.ben, land: land(0, nN) }),
+  terrain = [buildGrid(meta.near, near, { bmask, dsmRoofs: !!meta.dsmRoofs, minDist: inBuilding ? meta.minDist : 15, floor: inBuilding ? 15 : eye - 1.6, bridges, ben: bld && bld.ben, land: land(0, nN) }),
              buildGrid(meta.far, far, { skip, minDist: 0, bridges, ben: bld && bld.ben, land: land(nN, nF) })];
   let off = (nN + nF) * 2, loff = nN + nF;
   for (const em of meta.extra || []) {                 // 比如窗户朝的方向
@@ -2428,7 +2454,9 @@ function update(lookAtSun) {
     document.getElementById('status').insertAdjacentHTML('beforeend', `<span>太阳不在窗户视野里（窗户朝 ${Math.round(wAz)}°），看的是被夕阳照亮的城市和天空</span>`);
   if (lookAtSun) {
     const fx = CAMFIX[spot.id];
+    const pv = IDX[spot.id].view;   // 数据里给了默认视角（按实拍照片定的）就用它
     if (fx && fx.yaw != null) { yaw = fx.yaw; pitch = fx.pitch ?? -1; if (fx.fov) setFov(fx.fov); }
+    else if (pv) { yaw = pv.yaw; pitch = pv.pitch ?? -1; if (pv.fov) setFov(pv.fov); }
     else if (wAz != null) { yaw = wAz; pitch = -1; } else { yaw = az; pitch = Math.max(-3, el - 4); }
     if (EMBED) pitch = Math.max(pitch, 3);   // 主视觉：地平线压低，天空占大半
   }
@@ -2996,7 +3024,7 @@ dateEl.onchange = () => {
   if (i >= 0) { dayIdx = i; history.replaceState(null, '', `?spot=${spot.id}&d=${dateEl.value}`); setupDay(true); loadClouds(); }
 };
 document.getElementById('time').oninput = () => { live = false; update(false); };
-document.getElementById('toWindow').onclick = () => { yaw = IDX[spot.id].windowAz; pitch = -1; applyView(); };
+document.getElementById('toWindow').onclick = () => { const pv = IDX[spot.id].view; yaw = pv ? pv.yaw : IDX[spot.id].windowAz; pitch = pv ? pv.pitch ?? -1 : -1; if (pv && pv.fov) setFov(pv.fov); applyView(); };
 document.getElementById('toSun').onclick = () => {
   const [az, el] = sunPos(spot.lat, spot.lon, t0 + Number(document.getElementById('time').value) * 60e3);
   yaw = az; pitch = Math.max(-3, el - 4); applyView();
