@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>余晖 · 数据与算法</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="余晖">
+<meta name="theme-color" content="#0b0b0c">
+<script>/* 离线缓存只在正式网站上开；本机调试（localhost）加 ?sw=1 才开，免得改了数据还读到旧缓存 */ if ('serviceWorker' in navigator && location.protocol === 'https:' || /[?&]sw=1/.test(location.search)) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
+<script src="data.js"></script>
+<script src="sun.js"></script>
+<script src="calib.js"></script>
+<script src="verify-data.js"></script>
+<script src="uk-coast.js"></script>
+<script src="config.js"></script>
+<script src="sunset-score.js"></script>
+<style>
+  :root {
+    /* 字号只用这几档：说明小字 12、正文小号 13.5、正文 15，标题和大数字另算 */
+    --fs-xs: 12px; --fs-s: 13.5px; --fs-m: 15px;
+    --bg: #0b0b0c; --bg-2: #131315; --bg-3: #1a1a1d; --fg: #ede9e3; --fg-2: #b9b4ad; --muted: #7d7973;
+    --hair: rgba(255,255,255,.09); --amber: #f0a35e; --green: #9fd49a; --red: #f08a6a;
+    --font: "SF Pro Display", -apple-system, "Helvetica Neue", "PingFang SC", "Hiragino Sans GB", sans-serif;
+    --mono: "SF Mono", ui-monospace, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }   /* 关掉手机 Safari 的自动放大：不然长段落被放大、短的不放大，字号看着乱 */
+  body { margin:0; background:var(--bg); color:var(--fg); font:var(--fs-m)/1.6 var(--font); -webkit-font-smoothing:antialiased; }
+  a { color:var(--amber); text-decoration:none; }
+  .num { font-variant-numeric: tabular-nums; }
+  .wrap { max-width:1240px; margin:0 auto; padding:0 max(40px, env(safe-area-inset-right)) 0 max(40px, env(safe-area-inset-left)); }
+  .eyebrow { font-size:var(--fs-xs); letter-spacing:.24em; text-transform:uppercase; color:var(--muted); }
+  header { padding:calc(22px + env(safe-area-inset-top)) 0 10px; }
+  header .bar { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+  header .back { color:var(--fg-2); font-size:var(--fs-s); }
+  h1 { font-size:34px; font-weight:600; letter-spacing:-.01em; margin:14px 0 4px; }
+  h2 { font-size:22px; font-weight:600; margin:0 0 6px; }
+  .lede { color:var(--fg-2); max-width:760px; margin:0; line-height:1.65; }
+  .days { display:flex; gap:6px; flex-wrap:wrap; margin:16px 0 0; }
+  .days button { font:inherit; font-size:var(--fs-s); color:var(--fg-2); background:var(--bg-3); border:1px solid var(--hair); border-radius:999px; padding:5px 12px; cursor:pointer; }
+  .days button.on { color:var(--bg); background:var(--fg); border-color:var(--fg); }
+  section { padding:34px 0 8px; border-top:1px solid var(--hair); margin-top:26px; }
+  /* .wrap 的 padding 简写会盖掉上面 section 的上下留白（类选择器优先），分隔线就贴着上一段的框：这里单独补回上下间距 */
+  section.wrap { padding-top:30px; padding-bottom:34px; margin-top:0; }
+  section.wrap:last-of-type { padding-bottom:56px; }
+  section .sub { color:var(--fg-2); max-width:760px; margin:0 0 18px; line-height:1.65; }
+
+  /* 地图 */
+  .mapgrid { display:grid; grid-template-columns: minmax(0, 1fr) 320px; gap:24px; align-items:start; }
+  .mapbox { position:relative; background:#05070a; border:1px solid var(--hair); border-radius:16px; overflow:hidden; }
+  .mapbox img, .mapbox canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
+  .mapbox img { opacity:.95; transition:opacity .3s; }
+  .mapbox .stamp { position:absolute; left:12px; bottom:10px; font:var(--fs-xs)/1.4 var(--mono); color:#d9d3cb; background:rgba(0,0,0,.55); padding:4px 8px; border-radius:6px; }
+  .mapbox .legend { position:absolute; right:12px; bottom:10px; background:rgba(0,0,0,.55); padding:6px 10px; border-radius:8px; font-size:var(--fs-xs); color:#d9d3cb; }
+  .mapbox .legend .ramp { width:150px; height:8px; border-radius:4px; margin:4px 0 2px; }
+  .mapbox .legend .ticks { display:flex; justify-content:space-between; font-family:var(--mono); font-size:var(--fs-xs); }
+  .side { display:flex; flex-direction:column; gap:14px; }
+  .mapctl { display:flex; align-items:flex-end; gap:22px; margin:0 0 12px; }
+  .mapctl .clockwrap { flex:none; min-width:150px; }
+  .mapctl input[type=range] { flex:1; min-width:0; margin:0 0 8px; }
+  .mapbelow { display:flex; align-items:flex-start; gap:16px; margin-top:12px; flex-wrap:wrap; }
+  .mapbelow .seg { flex:none; }
+  .mapbelow .explain { flex:1; min-width:260px; }
+  .seg { display:flex; flex-wrap:wrap; gap:6px; }
+  .seg button { font:inherit; font-size:var(--fs-s); color:var(--fg-2); background:var(--bg-3); border:1px solid var(--hair); border-radius:10px; padding:6px 10px; cursor:pointer; }
+  .seg button.on { color:var(--fg); border-color:var(--amber); background:rgba(240,163,94,.12); }
+  .tog { display:flex; align-items:center; gap:8px; font-size:var(--fs-s); color:var(--fg-2); cursor:pointer; }
+  .tog input { accent-color: var(--amber); }
+  .clock { font:600 28px/1 var(--mono); }
+  .clock small { font:var(--fs-xs) var(--font); color:var(--muted); margin-left:6px; }
+  input[type=range] { width:100%; accent-color:var(--amber); }
+  .explain { font-size:var(--fs-s); color:var(--fg-2); background:var(--bg-2); border:1px solid var(--hair); border-radius:12px; padding:12px 14px; }
+  .explain b { color:var(--fg); }
+
+  /* 计算过程 */
+  .calc { display:grid; grid-template-columns: 1.1fr 1fr; gap:26px; }
+  .card { background:var(--bg-2); border:1px solid var(--hair); border-radius:16px; padding:18px 20px; }
+  .card h3 { font-size:var(--fs-m); margin:0 0 10px; font-weight:600; }
+  table { border-collapse:collapse; width:100%; font-size:var(--fs-s); }
+  th { text-align:left; font-weight:500; color:var(--muted); font-size:var(--fs-xs); letter-spacing:.06em; padding:6px 6px; border-bottom:1px solid var(--hair); }
+  td { padding:6px; border-bottom:1px solid rgba(255,255,255,.04); vertical-align:middle; }
+  .cell { display:flex; align-items:center; gap:6px; font-family:var(--mono); font-size:var(--fs-xs); }
+  .cell i { display:block; height:6px; border-radius:3px; }
+  .step { display:grid; grid-template-columns: 104px 1fr 54px; gap:10px; align-items:center; padding:9px 0; border-bottom:1px solid rgba(255,255,255,.05); font-size:var(--fs-s); }
+  .step:last-child { border-bottom:0; }
+  .step .nm { color:var(--fg); font-weight:500; }
+  .step .fx { color:var(--fg-2); font-family:var(--mono); font-size:var(--fs-xs); line-height:1.5; }
+  .step .fx sub, .step .nm sub { font-size:.75em; }
+  .step .v { text-align:right; font:600 var(--fs-m) var(--mono); }
+  .step.total .v { color:var(--amber); font-size:20px; }
+  .bars .row { display:grid; grid-template-columns: 96px 1fr 44px; gap:10px; align-items:center; font-size:var(--fs-s); padding:4px 0; }
+  .bars .track { height:10px; border-radius:5px; background:rgba(255,255,255,.06); position:relative; overflow:hidden; }
+  .bars .track i { position:absolute; left:0; top:0; bottom:0; border-radius:5px; background:linear-gradient(90deg,#6a5a8a,#e8935a); }
+  .bars .w { font:var(--fs-xs) var(--mono); color:var(--muted); }
+  .hist { display:flex; align-items:flex-end; gap:3px; height:90px; margin-top:10px; }
+  .hist div { flex:1; background:linear-gradient(180deg,#e8935a,#7c5a6e); border-radius:3px 3px 0 0; min-height:1px; }
+  .histx { display:flex; justify-content:space-between; font:var(--fs-xs) var(--mono); color:var(--muted); margin-top:4px; }
+  .final { display:flex; align-items:baseline; gap:14px; flex-wrap:wrap; margin-top:14px; padding-top:14px; border-top:1px solid var(--hair); }
+  .final .big { font:600 44px/1 var(--mono); color:var(--amber); }
+  .note { font-size:var(--fs-xs); line-height:1.6; color:var(--muted); max-width:760px; margin:12px 0 0; }
+  .pill { display:inline-block; padding:2px 9px; border-radius:999px; font-size:var(--fs-xs); background:rgba(255,255,255,.08); }
+  .pill.hi { color:var(--green); } .pill.lo { color:var(--red); }
+  .skill td.good { color:var(--green); } .skill td.bad { color:var(--red); }
+  .days-log { display:grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap:14px; }
+  .days-log .card img { width:100%; border-radius:8px; margin-top:8px; display:block; }
+  .diagram { padding:0; overflow:hidden; } .diagram svg { display:block; width:100%; height:auto; }
+  .conds { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-top:14px; }
+  .conds div { font-size:var(--fs-s); color:var(--fg-2); background:var(--bg-2); border:1px solid var(--hair); border-radius:12px; padding:12px 14px; }
+  .conds b { display:block; color:var(--fg); margin-bottom:4px; font-weight:600; }
+  .src { columns: 2; column-gap:30px; font-size:var(--fs-s); line-height:1.6; color:var(--fg-2); }
+  .src p { margin:0 0 10px; break-inside:avoid; }
+  footer { padding:30px 0 calc(40px + env(safe-area-inset-bottom)); color:var(--muted); font-size:var(--fs-xs); }
+  @media (max-width: 860px) {
+    .wrap { padding:0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
+    h1 { font-size:26px; }
+    .mapgrid, .calc { grid-template-columns: minmax(0, 1fr); }   /* minmax(0,…)：表格不再把整页撑宽、能左右晃 */
+    .card { min-width:0; padding:16px 14px; }
+    /* 窄屏的表：格子收紧、字小一点，放得下就不出横向滚动条（那条贴着框底的线） */
+    table { font-size:var(--fs-xs); } th, td { padding:5px 4px; }
+    .card { scrollbar-width:none; } .card::-webkit-scrollbar { display:none; }
+    .src { columns:1; } .conds { grid-template-columns:1fr; }
+    .mapbox .stamp { top:8px; bottom:auto; left:8px; font-size:10.5px; padding:3px 6px; }   /* 窄屏：时间戳挪到左上，不和右下的图例挤在一起 */
+    .mapbox .legend { right:8px; bottom:8px; padding:5px 8px; } .mapbox .legend .ramp { width:96px; }
+    .mapctl { gap:14px; } .mapctl .clockwrap { min-width:118px; } .mapbelow .explain { min-width:0; flex-basis:100%; }
+    .skill .lg { display:none; } .skill th { white-space:nowrap; } .skill th, .skill td { padding:5px 3px; } .skill td:first-child { width:30%; }   /* 窄屏表头只留一行：括号里的说明见表下的注 */
+    .step { grid-template-columns: 78px 1fr 48px; }
+  }
+ .music { width:34px; height:34px; border-radius:999px; border:1px solid rgba(255,255,255,.28); background:rgba(0,0,0,.18); color:#fff; display:inline-grid; place-items:center; padding:0; cursor:pointer; flex:none; }
+ .music svg { width:16px; height:16px; }
+ .music.off { opacity:.55; }
+ .music.off .wave { display:none; }
+ .music:not(.off) .slash { display:none; }
+</style>
+</head>
+<body>
+<header class="wrap">
+  <div class="bar"><a class="back" href="index.html">← 余晖</a><span class="eyebrow">Method</span><span style="flex:1"></span><button class="music" id="music" aria-label="声音"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor" stroke="none"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="slash" d="M17 9l5 6M22 9l-5 6"/></svg></button></div>
+  <h1>晚霞概率：方法与数据</h1>
+  <p class="lede">App 中的"晚霞可能性"分三步得到：由云量预报计算晚霞指数；综合多家气象机构的预报；用机场与地面相机的实测检验。</p>
+  <div class="days" id="days"></div>
+</header>
+
+<section class="wrap" style="border-top:0;margin-top:6px;padding-top:10px">
+  <h2>原理</h2>
+  <p class="sub">日落后太阳位于地平线以下，阳光自下方斜射，照亮观测者上空的中、高云层，使其呈红、橙色。出现明显晚霞需同时满足三个条件：</p>
+  <div class="card diagram">
+    <svg viewBox="0 0 760 270" role="img" aria-label="晚霞形成示意图">
+      <defs>
+        <linearGradient id="dgSky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#0b1026"/><stop offset=".55" stop-color="#1d1a3a"/><stop offset="1" stop-color="#3b2440"/>
+        </linearGradient>
+        <radialGradient id="dgGlow" cx="0.02" cy="0.84" r="0.75" gradientTransform="scale(1 1.6) translate(0 -0.32)">
+          <stop offset="0" stop-color="#ffb35c" stop-opacity=".95"/><stop offset=".18" stop-color="#ff7a45" stop-opacity=".55"/>
+          <stop offset=".45" stop-color="#a8405a" stop-opacity=".22"/><stop offset="1" stop-color="#3b2440" stop-opacity="0"/>
+        </radialGradient>
+        <linearGradient id="dgEarth" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#17151a"/><stop offset="1" stop-color="#08080a"/></linearGradient>
+        <linearGradient id="dgRay" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#ffcf7a" stop-opacity=".9"/><stop offset="1" stop-color="#ffcf7a" stop-opacity=".15"/></linearGradient>
+        <linearGradient id="dgLit" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ffb066"/><stop offset=".55" stop-color="#f0726a"/><stop offset="1" stop-color="#8e4a78"/></linearGradient>
+        <linearGradient id="dgCirrus" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f4a2b8" stop-opacity="0"/><stop offset=".3" stop-color="#f4a2b8" stop-opacity=".85"/><stop offset="1" stop-color="#e98fb0" stop-opacity=".35"/></linearGradient>
+        <linearGradient id="dgGrey" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5d6070"/><stop offset="1" stop-color="#34353f"/></linearGradient>
+        <filter id="dgSoft" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="1.6"/></filter>
+        <filter id="dgBlur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>
+        <clipPath id="dgClip"><rect width="760" height="270" rx="14"/></clipPath>
+      </defs>
+      <g clip-path="url(#dgClip)">
+        <rect width="760" height="270" fill="url(#dgSky)"/>
+        <rect width="760" height="270" fill="url(#dgGlow)"/>
+        <g fill="#fff"><circle cx="612" cy="18" r=".9" opacity=".7"/><circle cx="700" cy="30" r=".7" opacity=".5"/><circle cx="540" cy="12" r=".6" opacity=".5"/><circle cx="742" cy="14" r="1" opacity=".6"/><circle cx="452" cy="22" r=".6" opacity=".35"/></g>
+        <!-- 太阳在地平线以下：只露出光晕 -->
+        <circle cx="34" cy="236" r="46" fill="#ffb35c" opacity=".55" filter="url(#dgBlur)"/>
+        <circle cx="34" cy="236" r="16" fill="#ffd27a"/>
+        <!-- 光线：从地平线以下擦过远处低云的下方，照到头顶云底 -->
+        <g stroke="url(#dgRay)" stroke-linecap="round" fill="none">
+          <path d="M48 222 Q330 168 590 112" stroke-width="2.2"/>
+          <path d="M48 224 Q360 170 660 104" stroke-width="1.4" opacity=".7"/>
+          <path d="M48 226 Q390 176 720 98" stroke-width="1" opacity=".5"/>
+        </g>
+        <!-- 远处低云（灰，没被照到）-->
+        <g fill="url(#dgGrey)" filter="url(#dgSoft)">
+          <ellipse cx="196" cy="186" rx="40" ry="10"/><ellipse cx="216" cy="178" rx="22" ry="11"/><ellipse cx="188" cy="180" rx="16" ry="9"/>
+          <ellipse cx="312" cy="178" rx="34" ry="9"/><ellipse cx="326" cy="171" rx="17" ry="9"/>
+        </g>
+        <!-- 头顶中云（被从下面照亮）-->
+        <g fill="url(#dgLit)" filter="url(#dgSoft)">
+          <ellipse cx="540" cy="112" rx="30" ry="9"/><ellipse cx="556" cy="105" rx="16" ry="9"/>
+          <ellipse cx="604" cy="108" rx="34" ry="9"/><ellipse cx="620" cy="100" rx="18" ry="9"/>
+          <ellipse cx="672" cy="104" rx="30" ry="8"/><ellipse cx="684" cy="97" rx="15" ry="8"/>
+          <ellipse cx="730" cy="101" rx="26" ry="8"/>
+        </g>
+        <!-- 高云（卷云，最后的粉色）-->
+        <g stroke="url(#dgCirrus)" stroke-linecap="round" fill="none" filter="url(#dgSoft)">
+          <path d="M470 58 Q590 44 760 50" stroke-width="4"/><path d="M520 72 Q640 60 760 64" stroke-width="2.5"/><path d="M500 44 Q600 34 700 36" stroke-width="2"/>
+        </g>
+        <!-- 地面（地球曲率）-->
+        <path d="M0 214 Q380 186 760 214 L760 270 L0 270 Z" fill="url(#dgEarth)"/>
+        <path d="M0 214 Q380 186 760 214" stroke="#ffb066" stroke-opacity=".35" stroke-width="1" fill="none"/>
+        <!-- 头顶低云（虚线：如果有，会挡住视线）-->
+        <ellipse cx="690" cy="166" rx="38" ry="8" fill="none" stroke="#a7acb8" stroke-opacity=".7" stroke-dasharray="3 4"/>
+        <!-- 观测者 -->
+        <g transform="translate(690 202)" fill="#ede9e3"><circle cx="0" cy="-12" r="3"/><path d="M-3 -8 h6 l1 8 h-8 z"/><path d="M5 -6 l9 -7" stroke="#ede9e3" stroke-width="1.4"/></g>
+        <!-- 标注 -->
+        <g font-family="-apple-system, 'PingFang SC', sans-serif" font-size="12" fill="#ede9e3">
+          <g><circle cx="436" cy="88" r="9" fill="none" stroke="#ffb066"/><text x="436" y="92" text-anchor="middle" fill="#ffb066" font-size="11" font-weight="600">C</text>
+            <text x="452" y="92">头顶中、高云被照亮</text><path d="M506 98 L520 106" stroke="#ffb066" stroke-opacity=".6"/></g>
+          <g><circle cx="150" cy="146" r="9" fill="none" stroke="#c9ccd6"/><text x="150" y="150" text-anchor="middle" fill="#c9ccd6" font-size="11" font-weight="600">T</text>
+            <text x="166" y="150">远处低云会挡住光路</text></g>
+          <g><circle cx="596" cy="166" r="9" fill="none" stroke="#c9ccd6"/><text x="596" y="170" text-anchor="middle" fill="#c9ccd6" font-size="11" font-weight="600">O</text>
+            <text x="566" y="170" text-anchor="end">头顶低云</text></g>
+          <text x="690" y="232" text-anchor="middle" font-size="11.5">伦敦</text>
+          <text x="34" y="196" text-anchor="middle" font-size="11" fill="#ffd27a" opacity=".9">太阳</text>
+        </g>
+        <!-- 距离刻度 -->
+        <g font-family="ui-monospace, Menlo, monospace" font-size="10" fill="#8f877e" text-anchor="middle">
+          <g stroke="#8f877e" stroke-opacity=".5"><path d="M80 248 v4"/><path d="M309 248 v4"/><path d="M461 248 v4"/><path d="M568 248 v4"/><path d="M690 248 v4"/><path d="M80 250 H690"/></g>
+          <text x="80" y="264">400 km</text><text x="309" y="264">250</text><text x="461" y="264">150</text><text x="568" y="264">80</text><text x="690" y="264">0</text>
+        </g>
+      </g>
+    </svg>
+  </div>
+  <div class="conds">
+    <div><b>C　受照云层</b>头顶附近（0–80 km）有足够的中云或高云。无云则日落干净但无色彩。</div>
+    <div><b>T　光路通畅</b>日落方向 150–400 km 范围内低云少，阳光才能到达头顶云层。</div>
+    <div><b>O、R　未被遮挡</b>头顶无厚低云，且无降水。</div>
+  </div>
+  <p class="sub" style="margin-top:14px"><b>晚霞指数</b>：四项各取 0–1，相乘后得到 0–100% 的指数。指数越高，晚霞条件越充分；它是条件的强弱，不是概率。</p>
+</section>
+
+<section class="wrap">
+  <h2>全英云况</h2>
+  <p class="sub">底图为 Meteosat 卫星图像；叠加英国气象局模式在所选时刻的预报。虚线为日落方向，圆点为伦敦的取样点，三角为机场观测站。</p>
+  <!-- 地图铺满整行；时刻条在图上方，叠加图层和说明在图下方 -->
+  <div class="mapctl">
+    <div class="clockwrap"><div class="eyebrow">时刻（伦敦时间）</div><div class="clock num" id="clock">--:--</div></div>
+    <input type="range" id="t" min="-180" max="60" step="15" value="0" aria-label="时刻">
+  </div>
+  <div class="mapbox" id="mapbox"><img id="sat" alt=""><canvas id="map"></canvas><div class="stamp" id="stamp"></div><div class="legend" id="legend"></div></div>
+  <div class="mapbelow">
+    <div class="seg" id="layers"></div>
+    <div class="explain" id="explain"></div>
+  </div>
+</section>
+
+<section class="wrap">
+  <h2>伦敦计算实例</h2>
+  <p class="sub" id="calcSub"></p>
+  <div class="calc">
+    <div class="card">
+      <h3>1　日落方向上的云量</h3>
+      <table><thead><tr><th>离伦敦</th><th>低云 &lt;2 km</th><th>中云 2–6 km</th><th>高云 &gt;6 km</th></tr></thead><tbody id="pts"></tbody></table>
+      <p class="note" style="margin:10px 0 0">各家预报按权重平均。</p>
+    </div>
+    <div class="card">
+      <h3>2　晚霞指数</h3>
+      <div id="steps"></div>
+    </div>
+  </div>
+  <div class="calc" style="margin-top:26px">
+    <div class="card">
+      <h3>3　5 家气象机构各自的指数</h3>
+      <div class="bars" id="models"></div>
+      <p class="note" style="margin:10px 0 0">× 后为权重：过去 90 天预报云量与机场实测越接近，权重越高（见下方"模式检验"）。</p>
+    </div>
+    <div class="card">
+      <h3>4　ECMWF 重复运行 51 次</h3>
+      <p class="note" style="margin:0">同一模式，每次对初始条件施加微小扰动。结果越集中，预报越稳定。下图为 51 次指数的分布。</p>
+      <div class="hist" id="hist"></div><div class="histx"><span>0%</span><span>指数 ≥ 35% 计为"会有晚霞"</span><span>100%</span></div>
+    </div>
+  </div>
+  <div class="card final-card" style="margin-top:26px">
+    <h3>5　最终结果</h3>
+    <div id="final"></div>
+  </div>
+</section>
+
+<section class="wrap">
+  <h2>模式检验</h2>
+  <p class="sub" id="skillSub"></p>
+  <div class="card" style="overflow-x:auto"><table class="skill"><thead><tr><th>模式</th><th>权重</th><th>低云 MAE<span class="lg">（分析场）</span></th><th>总云 MAE<span class="lg">（+24 h）</span></th><th>命中</th><th>误报</th></tr></thead><tbody id="skill"></tbody></table></div>
+  <p class="note">观测：EGLL、EGLC、EGHI、EGHH、EGGD、EGTE 的 METAR，取最接近日落的报文。低云 MAE 用分析场、总云 MAE 用提前 24 小时的预报；命中、误报针对云量 ≥ 60%（+24 h）。自动站不报告高云，总云 MAE 系统性偏高，不影响模式间比较。</p>
+</section>
+
+<section class="wrap">
+  <h2>地面观测检验</h2>
+  <p class="sub" id="truthSub"></p>
+  <div class="days-log" id="truth"></div>
+</section>
+
+<section class="wrap">
+  <h2>数据来源</h2>
+  <div class="src">
+    <p><b>卫星</b>　EUMETSAT Meteosat 第三代 GeoColour，15 min。© EUMETSAT。</p>
+    <p><b>数值预报</b>　UKMO UKV/Global、ECMWF IFS 0.25°（含 ENS 51 成员）、DWD ICON、NOAA GFS、Météo-France Arpège/Arome；经 Open-Meteo（CC BY 4.0）。</p>
+    <p><b>云量观测</b>　METAR，Iowa Environmental Mesonet 存档。</p>
+    <p><b>地面相机</b>　TfL JamCam。Powered by TfL Open Data；含 OS 数据 © Crown copyright and database rights 2016。</p>
+    <p><b>地形与建筑</b>　Environment Agency 1 m LiDAR（OGL）；© OpenStreetMap contributors（ODbL）。</p>
+    <p><b>海岸线</b>　Natural Earth。</p>
+  </div>
+</section>
+<footer class="wrap" id="foot"></footer>
+
+<script>
+const D = window.SUNSET_DATA, CAL = window.SS_CALIB || {}, VER = window.VERIFY || { recent: [] };
+const ref = D.spots.find(s => s.id === 'waterloo-bridge') || D.spots[0];
+const dates = ref.days.map(d => d.d);
+const params = new URLSearchParams(location.search);
+let di = Math.max(0, dates.indexOf(params.get('d')));
+const GB = { w: -9, e: 3, s: 48.5, n: 56.75 };       // 预报格点的范围（经纬度）：格点数受 Open-Meteo 免费额度限制，不跟着画面变
+const BB = { ...GB };                                // 画面范围（等距圆柱投影，和卫星图 WMS 一致）：南北固定，东西按画框宽高比放宽，让图铺满整行
+// 格点 0.75° × 1°（约 80 公里）：Open-Meteo 免费额度按"地点数"算，格子太密一次就用完一分钟的额度
+const SLA = 0.75, SLO = 1, LATS = [], LONS = [];
+for (let y = GB.s + SLA / 2; y < GB.n; y += SLA) LATS.push(+y.toFixed(3));
+for (let x = GB.w + SLO / 2; x < GB.e; x += SLO) LONS.push(+x.toFixed(3));
+const STATIONS = { EGLL: [51.4775, -0.4614], EGLC: [51.5053, 0.0553], EGHI: [50.9503, -1.3568], EGHH: [50.78, -1.8425], EGGD: [51.3827, -2.7191], EGTE: [50.7344, -3.4139] };
+const fmt = ms => new Date(ms).toLocaleTimeString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit' });
+const fmtD = d => { const [y, m, dd] = d.split('-').map(Number); return `${m}月${dd}日`; };
+const wk = d => '日一二三四五六'[new Date(d + 'T12:00:00Z').getUTCDay()];
+const pct = x => Math.round(x * 100) + '%';
+const ss = SS.ss;
+
+let grid = null, fc = null, sunsetT = 0, az = 0, layer = 'glow', offMin = 0;
+
+const LAYERS = [
+  ['glow', '晚霞指数', '每个格点按伦敦同样的方法计算晚霞指数。越红，该地当时的晚霞条件越充分。'],
+  ['low', '低云', '<b>低云</b>（云底 &lt; 2 km）。远场衰减入射光，近场遮蔽视野。'],
+  ['mid', '中云', '<b>中云</b>（2–6 km）。日落后受低角度光照射，为主要着色层。'],
+  ['high', '高云', '<b>高云</b>（&gt; 6 km）。受照时间最晚。'],
+  ['none', '无', 'Meteosat 第三代 GeoColour：白天为真彩色，夜间为红外云图叠加城市灯光。所选时刻晚于当前时显示最新一帧。'],
+];
+const RAMP = {
+  glow: [[0, [255, 120, 40, 0]], [0.15, [255, 150, 60, 0.25]], [0.4, [255, 110, 50, 0.6]], [0.7, [235, 60, 70, 0.8]], [1, [200, 40, 140, 0.9]]],
+  low: [[0, [200, 205, 215, 0]], [0.3, [190, 195, 205, 0.25]], [1, [235, 238, 245, 0.85]]],
+  mid: [[0, [120, 170, 255, 0]], [0.3, [110, 160, 250, 0.3]], [1, [150, 200, 255, 0.85]]],
+  high: [[0, [200, 150, 255, 0]], [0.3, [190, 140, 255, 0.3]], [1, [225, 190, 255, 0.85]]],
+};
+const rampAt = (r, v) => {
+  for (let i = 0; i < r.length - 1; i++) if (v <= r[i + 1][0]) {
+    const f = (v - r[i][0]) / (r[i + 1][0] - r[i][0]);
+    return r[i][1].map((c, k) => c + f * (r[i + 1][1][k] - c));
+  }
+  return r[r.length - 1][1];
+};
+
+// —— 日期按钮 ——
+function renderDays() {
+  document.getElementById('days').innerHTML = dates.slice(0, 8).map((d, i) =>
+    `<button class="${i === di ? 'on' : ''}" data-i="${i}">${i === 0 ? '今天' : i === 1 ? '明天' : '周' + wk(d)} ${fmtD(d)}</button>`).join('');
+  document.querySelectorAll('#days button').forEach(b => b.onclick = () => { di = +b.dataset.i; history.replaceState(null, '', '?d=' + dates[di]); load(); });
+}
+document.getElementById('layers').innerHTML = LAYERS.map(([k, n]) => `<button data-k="${k}" class="${k === layer ? 'on' : ''}">${n}</button>`).join('');
+document.querySelectorAll('#layers button').forEach(b => b.onclick = () => {
+  layer = b.dataset.k; document.querySelectorAll('#layers button').forEach(x => x.classList.toggle('on', x === b)); drawMap();
+});
+document.getElementById('t').oninput = e => { offMin = +e.target.value; drawMap(); setSat(); };
+
+// —— 取全英国格点预报（英国气象局模型，日落前 3 小时到后 1 小时）——
+async function loadGrid(d) {
+  const h0 = new Date(sunsetT - 3 * 3600e3), h1 = new Date(sunsetT + 2 * 3600e3);
+  const iso = t => t.toISOString().slice(0, 13) + ':00';
+  const ck = 'grid:' + iso(h0);
+  try { const c = JSON.parse(localStorage.getItem(ck)); if (c && Date.now() - c.at < 45 * 60e3) return c.g; } catch (e) {}
+  const pts = []; for (const la of LATS) for (const lo of LONS) pts.push([la, lo]);
+  const chunks = []; for (let i = 0; i < pts.length; i += 210) chunks.push(pts.slice(i, i + 210));
+  const res = await Promise.all(chunks.map(async c => {
+    const url = 'https://api.open-meteo.com/v1/forecast?hourly=cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation&models=ukmo_seamless&timezone=GMT'
+      + `&start_hour=${iso(h0)}&end_hour=${iso(h1)}&latitude=${c.map(p => p[0]).join(',')}&longitude=${c.map(p => p[1]).join(',')}`;
+    const js = await (await fetch(window.omURL ? window.omURL(url) : url)).json();
+    if (js.error) throw new Error(js.reason);
+    return Array.isArray(js) ? js : [js];
+  }));
+  const all = res.flat();
+  const g = { times: all[0].hourly.time.map(t => Date.parse(t + ':00Z')),
+    L: all.map(x => x.hourly.cloud_cover_low), M: all.map(x => x.hourly.cloud_cover_mid), H: all.map(x => x.hourly.cloud_cover_high), P: all.map(x => x.hourly.precipitation) };
+  try { localStorage.setItem(ck, JSON.stringify({ at: Date.now(), g })); } catch (e) {}
+  return g;
+}
+function gridAt(t) {
+  const T = grid.times, x = Math.max(0, Math.min(T.length - 1.001, (t - T[0]) / 3600e3)), i = Math.floor(x), f = x - i;
+  const lerp = a => a.map(s => (s[i] ?? 0) * (1 - f) + (s[i + 1] ?? s[i] ?? 0) * f);
+  return { L: lerp(grid.L), M: lerp(grid.M), H: lerp(grid.H), P: lerp(grid.P) };
+}
+// 在格点场里双线性取值（出了范围就贴边）
+function sample(field, la, lo) {
+  const fy = Math.max(0, Math.min(LATS.length - 1, (la - LATS[0]) / SLA)), fx = Math.max(0, Math.min(LONS.length - 1, (lo - LONS[0]) / SLO));
+  const y0 = Math.floor(fy), x0 = Math.floor(fx), y1 = Math.min(LATS.length - 1, y0 + 1), x1 = Math.min(LONS.length - 1, x0 + 1), a = fy - y0, b = fx - x0;
+  const v = (y, x) => field[y * LONS.length + x];
+  return (v(y0, x0) * (1 - b) + v(y0, x1) * b) * (1 - a) + (v(y1, x0) * (1 - b) + v(y1, x1) * b) * a;
+}
+
+// —— 画地图 ——
+const cv = document.getElementById('map'), box = document.getElementById('mapbox');
+const COSL = Math.cos(52.75 * Math.PI / 180), ASPECT = (GB.n - GB.s) / ((GB.e - GB.w) * COSL);
+function size() {
+  // 高度不超过一屏的七成；宽出来的部分往东西两边多看一些（西边是大西洋，云多半从那边来）
+  const w = box.clientWidth, h = Math.round(Math.min(w * ASPECT, Math.max(340, innerHeight * 0.7)));
+  const span = Math.max(GB.e - GB.w, (BB.n - BB.s) * w / h / COSL), c = (GB.w + GB.e) / 2;
+  BB.w = c - span / 2; BB.e = c + span / 2;
+  box.style.height = h + 'px';
+  const dpr = Math.min(2, devicePixelRatio || 1); cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+}
+const X = lo => (lo - BB.w) / (BB.e - BB.w) * cv.width, Y = la => (BB.n - la) / (BB.n - BB.s) * cv.height;
+
+function drawMap() {
+  const t = sunsetT + offMin * 60e3;
+  document.getElementById('clock').innerHTML = `${fmt(t)}<small>${offMin === 0 ? '日落' : '日落 ' + (offMin > 0 ? '+' : '−') + Math.abs(offMin) + ' min'}</small>`;
+  document.getElementById('explain').innerHTML = LAYERS.find(l => l[0] === layer)[2];
+  const g = cv.getContext('2d'), W = cv.width, H = cv.height, s = W / 800;
+  g.clearRect(0, 0, W, H);
+  // 预报格点 → 小图 → 平滑放大
+  if (grid && layer !== 'none') {
+    const v = gridAt(t), off = document.createElement('canvas'); off.width = LONS.length; off.height = LATS.length;
+    const og = off.getContext('2d'), img = og.createImageData(off.width, off.height);
+    LATS.forEach((la, yi) => LONS.forEach((lo, xi) => {
+      const k = yi * LONS.length + xi;
+      let val;
+      if (layer === 'glow') {
+        const P = SS.UP_KM.map(km => SS.destPoint(la, lo, az, km));
+        val = SS.score({ L: P.map(p => sample(v.L, ...p)), M: P.map(p => sample(v.M, ...p)), H: P.map(p => sample(v.H, ...p)), P: v.P[k] }).score;
+      } else val = v[{ low: 'L', mid: 'M', high: 'H' }[layer]][k] / 100;
+      const c = rampAt(RAMP[layer], Math.max(0, Math.min(1, val)));
+      const o = ((LATS.length - 1 - yi) * off.width + xi) * 4;
+      img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = c[3] * 255;
+    }));
+    og.putImageData(img, 0, 0);
+    // 只画在格点范围里，东西两边淡出，不出现一道硬边
+    const x0 = X(GB.w), x1 = X(GB.e), lay = document.createElement('canvas'); lay.width = W; lay.height = H;
+    const lg2 = lay.getContext('2d'); lg2.imageSmoothingEnabled = true; lg2.imageSmoothingQuality = 'high';
+    lg2.drawImage(off, x0, Y(GB.n), x1 - x0, Y(GB.s) - Y(GB.n));
+    if (x0 > 1 || x1 < W - 1) {
+      const f = (x1 - x0) * 0.08, gr = lg2.createLinearGradient(x0, 0, x1, 0);
+      gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(f / (x1 - x0), '#000'); gr.addColorStop(1 - f / (x1 - x0), '#000'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      lg2.globalCompositeOperation = 'destination-in'; lg2.fillStyle = gr; lg2.fillRect(0, 0, W, H);
+    }
+    g.drawImage(lay, 0, 0);
+  }
+  // 海岸线
+  g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 1 * s * 1.2;
+  // 海岸线数据是在 11°W–5°E、47.5–58.5°N 里裁出来的：贴着裁剪边的线段不画，不然画面放宽后会多出一道竖线
+  const onEdge = (lo, la) => lo <= -10.999 || lo >= 4.999 || la <= 47.501 || la >= 58.499;
+  for (const r of window.UK_COAST || []) {
+    g.beginPath(); let pen = false;
+    for (let i = 0; i < r.length; i += 2) {
+      const lo = r[i], la = r[i + 1], prevEdge = i && onEdge(r[i - 2], r[i - 1]);
+      if (!pen || (prevEdge && onEdge(lo, la))) g.moveTo(X(lo), Y(la)); else g.lineTo(X(lo), Y(la));
+      pen = true;
+    }
+    g.stroke();
+  }
+  // 经纬线
+  g.strokeStyle = 'rgba(255,255,255,.08)'; g.lineWidth = 1;
+  for (let lo = Math.ceil(BB.w / 2) * 2; lo <= BB.e; lo += 2) { g.beginPath(); g.moveTo(X(lo), 0); g.lineTo(X(lo), H); g.stroke(); }
+  for (let la = 49; la <= 56; la++) { g.beginPath(); g.moveTo(0, Y(la)); g.lineTo(W, Y(la)); g.stroke(); }
+  g.font = `${11 * s * 1.3}px ui-monospace, Menlo, monospace`; g.fillStyle = 'rgba(255,255,255,.35)';
+  for (let la = 50; la <= 56; la += 2) g.fillText(la + '°N', 6 * s, Y(la) - 4 * s);
+  // 机场
+  g.font = `${10 * s * 1.3}px ui-monospace, Menlo, monospace`;
+  for (const [id, [la, lo]] of Object.entries(STATIONS)) {
+    g.fillStyle = 'rgba(160,220,255,.9)'; g.beginPath(); g.moveTo(X(lo), Y(la) - 5 * s); g.lineTo(X(lo) + 4.5 * s, Y(la) + 3.5 * s); g.lineTo(X(lo) - 4.5 * s, Y(la) + 3.5 * s); g.closePath(); g.fill();
+    g.fillStyle = 'rgba(160,220,255,.75)'; g.fillText(id, X(lo) + 6 * s, Y(la) + 12 * s);
+  }
+  // 太阳方向和取样点
+  const P = SS.UP_KM.map(km => SS.destPoint(ref.lat, ref.lon, az, km));
+  const end = SS.destPoint(ref.lat, ref.lon, az, 520);
+  g.setLineDash([6 * s, 5 * s]); g.strokeStyle = 'rgba(255,190,110,.95)'; g.lineWidth = 2 * s;
+  g.beginPath(); g.moveTo(X(ref.lon), Y(ref.lat)); g.lineTo(X(end[1]), Y(end[0])); g.stroke(); g.setLineDash([]);
+  g.font = `600 ${11 * s * 1.3}px -apple-system, sans-serif`;
+  P.forEach(([la, lo], i) => {
+    g.fillStyle = '#ffbe6e'; g.strokeStyle = '#000'; g.lineWidth = 2 * s;
+    g.beginPath(); g.arc(X(lo), Y(la), (i ? 5 : 7) * s, 0, 7); g.fill(); g.stroke();
+    if (i) { g.fillStyle = '#fff'; g.fillText(SS.UP_KM[i] + ' km', X(lo) + 9 * s, Y(la) + 4 * s); }
+  });
+  g.fillStyle = '#fff'; g.fillText('London', X(ref.lon) + 10 * s, Y(ref.lat) - 6 * s);
+  // 太阳
+  g.fillStyle = '#ffd27a'; g.beginPath(); g.arc(X(end[1]), Y(end[0]), 9 * s, 0, 7); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.9)'; g.fillText(`${Math.round(az)}°`, X(end[1]) + 14 * s, Y(end[0]) + 4 * s);
+  // 图例
+  const lg = document.getElementById('legend');
+  if (layer === 'none') lg.hidden = true;
+  else {
+    lg.hidden = false;
+    const r = RAMP[layer], css = r.map(([v, c]) => `rgba(${c[0]},${c[1]},${c[2]},${Math.max(.15, c[3])}) ${v * 100}%`).join(',');
+    lg.innerHTML = `${LAYERS.find(l => l[0] === layer)[1]}${layer === 'glow' ? '' : '云量'}<div class="ramp" style="background:linear-gradient(90deg,${css})"></div><div class="ticks"><span>0</span><span>50%</span><span>100%</span></div>`;
+  }
+}
+
+// —— 卫星图：EUMETSAT WMS，按时刻取（每 15 分钟一张；时刻还没到就取最新的）——
+let satKey = '';
+function setSat() {
+  const img = document.getElementById('sat');
+  const want = sunsetT + offMin * 60e3, latest = Date.now() - Math.max(35, (window.YUHUI_CONFIG || {}).satMinAgeMin || 0) * 60e3;
+  const t = Math.floor(Math.min(want, latest) / 900e3) * 900e3;
+  const iso = new Date(t).toISOString().slice(0, 16) + ':00Z';
+  const w = Math.min(1400, cv.width), h = Math.round(w * cv.height / cv.width);
+  const key = iso + w + 'x' + h;
+  document.getElementById('stamp').textContent = `MTG GeoColour · ${new Date(t).toISOString().slice(11, 16)} UTC${want > latest ? '（最新）' : ''}`;
+  if (key === satKey) return; satKey = key;
+  // 卫星图偶尔取不到（接口忙）：隔几秒再试一次，别留个破图标
+  img.style.visibility = 'hidden';
+  img.onload = () => { img.style.visibility = ''; };
+  img.onerror = () => { if (!img.dataset.retry) { img.dataset.retry = 1; setTimeout(() => { img.src = img.src.replace(/&r=\d+|$/, '&r=' + Date.now()); }, 3000); } };
+  delete img.dataset.retry;
+  img.src = `https://view.eumetsat.int/geoserver/wms?service=WMS&version=1.3.0&request=GetMap&layers=mtg_fd:rgb_geocolour&styles=&crs=EPSG:4326`
+    + `&bbox=${BB.s},${BB.w},${BB.n},${BB.e}&width=${w}&height=${h}&format=image/jpeg&time=${iso}`;
+}
+
+// —— 计算过程 ——
+function bar(v, color) { return `<span class="cell"><i style="width:${Math.max(2, v * 0.7)}px;background:${color}"></i>${Math.round(v)}%</span>`; }
+function renderCalc() {
+  if (!fc) { document.getElementById('calcSub').textContent = '超出预报时效（8 d）。'; return; }
+  let best = null, bt = sunsetT;
+  for (const off of [-10, 0, 10, 20]) { const r = SS.prob(fc, sunsetT + off * 60e3); if (r && (!best || r.score > best.score)) { best = r; bt = sunsetT + off * 60e3; } }
+  const m = SS.at(fc, bt);
+  if (!best || !m) return;
+  document.getElementById('calcSub').innerHTML = `${fmtD(dates[di])}，日落 ${fmt(sunsetT)}，方位角 ${Math.round(az)}°。取日落前 10 min 至后 20 min 内的最大值（${fmt(bt)}）。`;
+  document.getElementById('pts').innerHTML = SS.UP_KM.map((km, i) =>
+    `<tr><td class="num">${km} km</td><td>${bar(m.L[i], '#cfd3dc')}</td><td>${bar(m.M[i], '#8fb8ff')}</td><td>${bar(m.H[i], '#c9a2ff')}</td></tr>`).join('');
+  const near = a => (a[0] + a[1] + a[2]) / 3, far = a => (a[3] + a[4] + a[5]) / 3;
+  const canvasRaw = Math.max(near(m.M), near(m.H)) / 100, canvasF = ss(0.08, 0.6, canvasRaw);
+  const rainF = 1 - 0.75 * ss(0.1, 1.0, m.P), r = SS.score(m);
+  document.getElementById('steps').innerHTML = [
+    ['C　受照云层', `smoothstep(0.08, 0.60, max(M̄, H̄)<sub>0–80</sub>)<br>M̄ = ${Math.round(near(m.M))}%，H̄ = ${Math.round(near(m.H))}%`, canvasF],
+    ['T　光路通畅', `(1 − 0.85 L̄)(1 − 0.45 M̄)<sub>150–400</sub><br>L̄ = ${Math.round(far(m.L))}%，M̄ = ${Math.round(far(m.M))}%`, r.trans],
+    ['O　头顶低云', `1 − 0.85 · smoothstep(0.4, 0.9, L̄<sub>0–30</sub>)<br>L̄ = ${Math.round((m.L[0] + m.L[1]) / 2)}%`, r.overhead],
+    ['R　降水', `1 − 0.75 · smoothstep(0.1, 1.0, P)<br>P = ${m.P.toFixed(1)} mm/h`, rainF],
+  ].map(([n, f, v]) => `<div class="step"><div class="nm">${n}</div><div class="fx">${f}</div><div class="v">${v.toFixed(2)}</div></div>`).join('')
+    + `<div class="step total"><div class="nm">晚霞指数</div><div class="fx">min(1, 1.1 · C · T · O · R)</div><div class="v">${pct(r.score)}</div></div>`;
+  const W = CAL.weights || {};
+  document.getElementById('models').innerHTML = best.models.map(x =>
+    `<div class="row"><span>${x.name}</span><div class="track"><i style="width:${x.s * 100}%"></i></div><span class="num">${pct(x.s)} <span class="w">×${(W[x.src] || 1).toFixed(2)}</span></span></div>`).join('');
+  const hb = Array(10).fill(0); best.ens.forEach(s => hb[Math.min(9, Math.floor(s * 10))]++);
+  const mx = Math.max(1, ...hb);
+  document.getElementById('hist').innerHTML = hb.map(n => `<div style="height:${n / mx * 100}%" title="${n} 次"></div>`).join('');
+  const wm = best.models.reduce((a, x) => a + x.s * (W[x.src] || 1), 0) / best.models.reduce((a, x) => a + (W[x.src] || 1), 0);
+  const em = best.ens.length ? best.ens.reduce((a, b) => a + b, 0) / best.ens.length : wm;
+  const cls = best.conf === '把握较大' ? 'hi' : best.conf === '把握一般' ? '' : 'lo';
+  document.getElementById('final').innerHTML = `
+    <div class="step"><div class="nm">5 家机构</div><div class="fx">指数的加权平均</div><div class="v">${pct(wm)}</div></div>
+    <div class="step"><div class="nm">ECMWF 51 次</div><div class="fx">指数的平均</div><div class="v">${pct(em)}</div></div>
+    <div class="step"><div class="nm">晚霞可能性</div><div class="fx">两者各占一半${best.calibrated ? '，再按实测校准' : '。实测满 30 天后将按实测校准为真实发生的比例'}</div><div class="v">${pct(best.raw)}</div></div>
+    <div class="final"><span class="big">${pct(best.score)}</span><span class="pill ${cls}">${best.conf}</span><span class="note">${SS.voteText(best)}。两组各占一半计算，意见一致的比例为 ${pct(best.agree)}：≥ 80% 为把握较大，60–80% 为把握一般，&lt; 60% 为分歧大。提前 3 天以上的预报仅供参考。</span></div>`;
+}
+
+function renderSkill() {
+  const sk = CAL.skill;
+  if (!sk || !sk.models) { document.getElementById('skillSub').textContent = '还没有回测数据。'; return; }
+  document.getElementById('skillSub').innerHTML = `${sk.start} 至 ${sk.end}（${sk.days} d），日落时刻。`;
+  const rows = Object.entries(sk.models).sort((a, b) => b[1].w - a[1].w);
+  const best = k => Math.min(...rows.map(r => r[1][k])), worst = k => Math.max(...rows.map(r => r[1][k]));
+  const c = (k, v, hiGood) => v === (hiGood ? worst(k) : best(k)) ? 'good' : v === (hiGood ? best(k) : worst(k)) ? 'bad' : '';
+  document.getElementById('skill').innerHTML = rows.map(([m, r]) => `<tr><td>${r.name}</td><td class="num">×${r.w.toFixed(2)}</td>
+    <td class="num ${c('mae0', r.mae0)}">${pct(r.mae0)}</td><td class="num ${c('mae1', r.mae1)}">${pct(r.mae1)}</td>
+    <td class="num ${c('hit', r.hit, true)}">${pct(r.hit)}</td><td class="num ${c('fa', r.fa)}">${pct(r.fa)}</td></tr>`).join('');
+}
+
+function renderTruth() {
+  const rec = (VER.recent || []).slice().reverse();
+  const n = rec.filter(r => r.label).length;
+  const cal = (CAL.cal || {});
+  document.getElementById('truthSub').innerHTML = `约 900 台 TfL 相机。日落前 100 min 以晴空帧确定天空区域与色彩基线；日落前 10 min 至后 20 min 每 10 min 采样，计算天空区域暖色像素占比相对基线的增量，取各相机第 90 百分位定级。用户评分并入。
+    已检验 <b>${n}</b> d${cal.days >= 30 ? `；Brier = ${cal.brier}` : '；≥ 30 d 后启用校准'}。`;
+  const name = { burn: '显著', meh: '一般', grey: '无' };
+  document.getElementById('truth').innerHTML = rec.length ? rec.map(r => `<div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:baseline"><b class="num">${r.d}</b><span class="num">p = ${r.pct != null ? pct(r.pct) : '—'}</span></div>
+    <div class="note">${r.label ? `观测：<b style="color:var(--fg)">${name[r.label]}</b> · P90 ${pct(r.p90)} · 有效相机 ${r.n}` : '待观测'}</div>
+    ${r.img ? `<img src="${r.img}" alt="暖色增量最高的 12 台相机" loading="lazy">` : ''}</div>`).join('')
+    : '<div class="note">暂无记录。</div>';
+}
+
+async function load() {
+  renderDays();
+  const day = ref.days[di];
+  az = day.astroAz;
+  sunsetT = SS.sunsetMs(ref.lat, ref.lon, dates[di]);
+  document.getElementById('t').value = offMin = 0;
+  size(); grid = null; drawMap(); setSat();
+  fc = await SS.fetchClouds(ref.lat, ref.lon, ref.days[0].astroAz);
+  if (fc && !SS.covers(fc, sunsetT + 20 * 60e3)) fc = null;
+  renderCalc();
+  try { grid = await loadGrid(dates[di]); } catch (e) { grid = null; document.getElementById('explain').innerHTML += '<br><span class="note">格点数据不可用。</span>'; }
+  drawMap();
+}
+addEventListener('resize', () => { size(); drawMap(); setSat(); });
+renderSkill(); renderTruth();
+document.getElementById('foot').innerHTML = (CAL.updated ? `检验更新：${new Date(CAL.updated).toLocaleString('en-GB', { timeZone: 'Europe/London' })} · ` : '') + '<a href="privacy.html">隐私与数据出处</a>';
+load();
+</script>
+<script src="music.js"></script>
+<script>YuhuiMusic.button(document.getElementById('music'))</script>
+</body>
+</html>

@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<style>/* 连点两下按钮不要把整页放大 */ html, body, button, select, input, a, label { touch-action: manipulation; }</style>
+<title>余晖 · 伦敦日落</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="余晖">
+<meta name="theme-color" content="#0b0b0c">
+<script>/* 离线缓存只在正式网站上开；本机调试（localhost）加 ?sw=1 才开，免得改了数据还读到旧缓存 */ if ('serviceWorker' in navigator && location.protocol === 'https:' || /[?&]sw=1/.test(location.search)) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
+<script src="data.js"></script>
+<script src="sun.js"></script>
+<script src="calib.js"></script>
+<script src="config.js"></script>
+<script src="sunset-score.js"></script>
+<style>
+  :root {
+    --bg: #0b0b0c; --bg-2: #131315; --fg: #ede9e3; --fg-2: #b9b4ad; --muted: #7d7973;
+    --hair: rgba(255,255,255,.09); --amber: #f0a35e;
+    --font: "SF Pro Display", -apple-system, "Helvetica Neue", "PingFang SC", "Hiragino Sans GB", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.6 var(--font); -webkit-font-smoothing: antialiased; }
+  a { color: inherit; text-decoration: none; }
+  .num { font-variant-numeric: tabular-nums; }
+  /* 安全区：刘海、灵动岛、底部横条、横屏时的两侧（iPhone Duo 展开、半开时都不对称） */
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 0 max(48px, env(safe-area-inset-right)) 0 max(48px, env(safe-area-inset-left)); }
+  .eyebrow { font-size:11px; letter-spacing:.24em; text-transform:uppercase; color:var(--muted); }
+  /* 地区选择：看起来像标题的一部分，点开是系统下拉 */
+  .area { appearance:none; -webkit-appearance:none; font:inherit; letter-spacing:inherit; text-transform:inherit; color:var(--fg);
+    background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.18); border-radius:999px; padding:4px 26px 4px 12px; margin-right:4px;
+    background-image:linear-gradient(45deg, transparent 50%, var(--fg) 50%), linear-gradient(135deg, var(--fg) 50%, transparent 50%);
+    background-position:calc(100% - 14px) 52%, calc(100% - 9px) 52%; background-size:5px 5px; background-repeat:no-repeat; cursor:pointer; }
+  .areaWrap { position:relative; display:inline-block; }
+  .areaMenu { position:absolute; left:0; top:calc(100% + 6px); z-index:20; min-width:170px; padding:6px; border-radius:14px;
+    background:rgba(18,16,20,.92); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); border:1px solid rgba(255,255,255,.12);
+    text-transform:none; letter-spacing:.04em; display:none; }
+  .areaWrap.open .areaMenu { display:block; }
+  .areaMenu { width:max-content; }
+  .areaMenu button { white-space:nowrap; letter-spacing:normal; text-transform:none; }
+  .areaMenu button { display:block; width:100%; text-align:left; background:none; border:0; color:var(--fg); font:inherit; font-size:14px;
+    padding:9px 12px; border-radius:9px; cursor:pointer; }
+  .areaMenu button:hover, .areaMenu button.on { background:rgba(255,255,255,.09); }
+  .areaMenu button.on::after { content:"✓"; float:right; color:var(--amber); }
+  .dist { color:var(--amber); }
+
+  /* —— 开场：实时 3D —— */
+  .hero { position:relative; height:100vh; height:100svh; min-height:520px; max-height:1000px; overflow:hidden; background:#1a1512; }
+  .hero .sky { position:absolute; inset:0; transition: opacity 1.2s; }
+  .hero iframe { position:absolute; inset:0; width:100%; height:100%; border:0; opacity:0; transition: opacity 1.4s ease; }
+  .hero iframe.ready { opacity:1; }
+  /* 触屏上首屏的 3D 只当背景：手指划动要滚页面，不能被画面吃掉去转镜头 */
+
+  .hero .shade { position:absolute; inset:0; pointer-events:none;
+    background: linear-gradient(180deg, rgba(11,11,12,.55) 0%, rgba(11,11,12,0) 18%, rgba(11,11,12,0) 48%, rgba(11,11,12,.72) 78%, var(--bg) 100%); }
+  .bar { position:absolute; left:0; right:0; top:0; z-index:2; }
+  .bar { padding-top: env(safe-area-inset-top); }
+  .bar .wrap { display:flex; justify-content:space-between; align-items:center; height:76px; }
+  .mark { display:flex; align-items:baseline; gap:12px; }
+  .mark b { font-size:19px; font-weight:600; letter-spacing:.18em; }
+  .mark span { font-size:11px; letter-spacing:.24em; text-transform:uppercase; color:rgba(255,255,255,.6); }
+  .datenav { display:flex; align-items:center; gap:6px; font-size:13px; }
+  .datenav button { background:none; border:0; color:rgba(255,255,255,.75); font:inherit; cursor:pointer; padding:6px 8px; }
+  .datenav button:hover { color:#fff; }
+  .datenav .cur { color:#fff; min-width:118px; text-align:center; letter-spacing:.04em; }
+  .datenav .music { margin-left:8px; }
+ .music { width:34px; height:34px; border-radius:999px; border:1px solid rgba(255,255,255,.28); background:rgba(0,0,0,.18); color:#fff; display:inline-grid; place-items:center; padding:0; cursor:pointer; flex:none; }
+ .music svg { width:16px; height:16px; }
+ .music.off { opacity:.55; }
+ .music.off .wave { display:none; }
+ .music:not(.off) .slash { display:none; }
+  .datenav .today { border:1px solid rgba(255,255,255,.28); border-radius:999px; padding:5px 14px; margin-left:8px; }
+  .copy { position:absolute; left:0; right:0; bottom:calc(56px + env(safe-area-inset-bottom)); z-index:2; pointer-events:none; }
+  .copy .wrap { display:grid; grid-template-columns: 1fr auto; align-items:end; gap:40px; }
+  .copy a, .copy button, .copy select { pointer-events:auto; }
+  .big { font-size: clamp(64px, 11vw, 168px); font-weight:200; line-height:.9; letter-spacing:-.04em; margin:18px 0 0; }
+  .big small { font-size:.32em; font-weight:300; letter-spacing:0; margin-left:.25em; color:rgba(255,255,255,.7); }
+  .head { font-size: clamp(22px, 2.4vw, 32px); font-weight:300; margin:18px 0 0; letter-spacing:.01em; }
+  .why { max-width:520px; color:var(--fg-2); margin:10px 0 0; }
+  .conf { max-width:520px; color:var(--fg-3, #8f857b); font-size:13px; margin:6px 0 0; }
+  .conf b { font-weight:600; color:var(--fg-2); }
+  .conf a { color:#e8935a; text-decoration:none; white-space:nowrap; }
+  .day .cf { font-size:10.5px; opacity:.7; }
+  .meta { text-align:right; font-size:13px; color:var(--fg-2); }
+  .meta dl { display:grid; grid-template-columns: auto auto; gap:6px 22px; margin:0 0 22px; justify-content:end; }
+  .meta dt { color:var(--muted); }
+  .meta dd { margin:0; color:var(--fg); font-variant-numeric: tabular-nums; }
+  .enter { display:inline-flex; align-items:center; gap:10px; border:1px solid rgba(255,255,255,.35); border-radius:999px; padding:10px 20px; color:#fff; font-size:13px; backdrop-filter: blur(6px); background:rgba(0,0,0,.18); }
+  .enter:hover { background:rgba(255,255,255,.12); }
+  .drag { font-size:11px; color:rgba(255,255,255,.45); margin-top:10px; letter-spacing:.06em; }
+
+  section { padding:110px 0 0; }
+  .sh { display:grid; grid-template-columns: 280px 1fr; gap:48px; margin-bottom:36px; align-items:end; }
+  .sh h2 { font-size:34px; font-weight:300; margin:8px 0 0; letter-spacing:-.01em; }
+  .sh p { margin:0; color:var(--muted); max-width:560px; font-size:14px; }
+
+  /* —— 一周：八块天空 —— */
+  .week { display:grid; grid-template-columns: repeat(8, 1fr); gap:10px; }
+  .day { background:none; border:0; padding:0; color:inherit; font:inherit; text-align:left; cursor:pointer; }
+  .swatch { height:200px; border-radius:4px; position:relative; overflow:hidden; transition: transform .35s ease; outline:1px solid transparent; outline-offset:4px; }
+  .day:hover .swatch { transform: translateY(-4px); }
+  .day.sel .swatch { outline-color: rgba(255,255,255,.7); }
+  .swatch .pc { position:absolute; left:12px; bottom:10px; font-size:30px; font-weight:200; color:#fff; letter-spacing:-.02em; text-shadow:0 1px 10px rgba(0,0,0,.25); }
+  .swatch .sun { position:absolute; left:50%; bottom:22%; width:10px; height:10px; margin-left:-5px; border-radius:50%; background:#fff4dc; box-shadow:0 0 24px 10px rgba(255,214,150,.45); }
+  .swatch .best { position:absolute; right:10px; top:10px; font-size:10px; letter-spacing:.2em; color:#fff; }
+  .day .dn { margin-top:14px; font-size:14px; }
+  .day .dd { font-size:12px; color:var(--muted); }
+  .day .sh2 { font-size:12px; color:var(--fg-2); margin-top:2px; }
+  .na { height:200px; border-radius:4px; border:1px dashed var(--hair); display:grid; place-items:center; color:var(--muted); font-size:12px; }
+
+  /* —— 观景点 —— */
+  .list { border-top:1px solid var(--hair); }
+  .row { display:grid; grid-template-columns: 40px minmax(200px, 1.5fr) auto minmax(120px, .8fr) minmax(140px, 1fr) 40px; gap:24px; align-items:center; padding:22px 0; border-bottom:1px solid var(--hair); cursor:pointer; }
+  .row:hover .nm { color:#fff; }
+  .rk { font-size:13px; color:var(--muted); font-variant-numeric: tabular-nums; }
+  .nm { font-size:17px; font-weight:400; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--fg); transition:color .2s; }
+  .nt { font-size:13px; color:var(--muted); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tm { white-space:nowrap; font-size:34px; font-weight:200; letter-spacing:-.02em; line-height:1; }
+  .tm small { display:block; font-size:11px; letter-spacing:.16em; color:var(--muted); margin-top:6px; font-weight:400; }
+  .lt { font-size:14px; color:var(--fg-2); }
+  .lt i { display:block; height:2px; background:var(--hair); margin-top:8px; position:relative; }
+  .lt i::after { content:""; position:absolute; left:0; top:0; bottom:0; width:var(--w); background:var(--amber); }
+  .lt.low i::after { background:#6d6a66; }
+  .lt small { display:block; color:var(--muted); font-size:12px; }
+  .spark svg { display:block; width:100%; height:52px; border-radius:3px; }
+  .go { width:40px; height:40px; border-radius:50%; border:1px solid var(--hair); display:grid; place-items:center; color:var(--fg-2); font-size:12px; transition: all .2s; }
+  .go:hover { border-color:#fff; color:#fff; }
+  .detail { grid-column: 2 / -1; display:none; padding:6px 0 4px; }
+  .row.open .detail { display:block; }
+  .detail p { margin:0 0 10px; color:var(--fg-2); max-width:720px; }
+  .detail .al { color:var(--amber); }
+  .detail svg { display:block; width:100%; height:auto; border-radius:4px; }
+  .cap { font-size:12px; color:var(--muted); margin-top:8px; }
+  .mine { margin-top:64px; }
+
+  footer { margin-top:140px; border-top:1px solid var(--hair); padding:28px 0 calc(48px + env(safe-area-inset-bottom)); font-size:12px; color:var(--muted); }
+  footer .wrap { display:grid; grid-template-columns: 1fr 1fr; gap:24px; }
+  footer p { margin:0; }
+
+  @media (max-width: 900px) {
+    .wrap { padding:0 max(20px, env(safe-area-inset-right)) 0 max(20px, env(safe-area-inset-left)); }
+    .mark span { display:none; }
+    .datenav .cur { min-width:0; }
+    .datenav .today { margin-left:2px; }
+    .hero { height:100vh; height:100svh; min-height:520px; }   /* 首屏占满：下面的内容要往上划才看到 */
+    .copy { bottom:calc(32px + env(safe-area-inset-bottom)); }
+    .copy .wrap { grid-template-columns: 1fr; gap:22px; }
+    .meta { text-align:left; }
+    .meta dl { justify-content:start; }
+    .drag { display:none; }
+    section { padding-top:72px; }
+    .sh { grid-template-columns: 1fr; gap:8px; margin-bottom:24px; }
+    .sh h2 { font-size:28px; }
+    .week { display:flex; overflow-x:auto; scroll-snap-type:x mandatory; gap:10px; margin-right:-20px; padding-right:20px; }
+    .day { flex:0 0 112px; scroll-snap-align:start; }
+    .swatch, .na { height:160px; }
+    .row { grid-template-columns: 1fr auto; gap:10px 16px; padding:18px 0; }
+    .rk { display:none; }
+    .tm { grid-column:2; grid-row:1; text-align:right; font-size:28px; }
+    .lt { grid-column:1; grid-row:2; }
+    .spark { grid-column:1 / -1; grid-row:3; }
+    .go { grid-column:2; grid-row:2; justify-self:end; }
+    .detail { grid-column:1 / -1; }
+    .nt { white-space:normal; }
+    .nm { white-space:normal; }
+    footer .wrap { grid-template-columns: 1fr; }
+  }
+  /* 手机上：首屏上面和中间拖动是转背景的 3D 镜头；靠底下那一截接住手指，往上划就滚页面 */
+  .hero .swipe { display:none; }
+  @media (hover: none), (pointer: coarse), (max-width: 900px) {
+    .hero .swipe { display:block; position:absolute; left:0; right:0; bottom:0; height:30%; touch-action:pan-y; }
+  }
+</style>
+</head>
+<body>
+<header class="hero" id="hero">
+  <div class="sky" id="heroSky"></div>
+  <iframe id="view3d" title="实时 3D 日落画面" loading="eager"></iframe>
+  <div class="shade"></div>
+  <div class="swipe"></div>
+  <div class="bar">
+    <div class="wrap">
+      <div class="mark"><b>余晖</b><span>London sunsets</span></div>
+      <nav class="datenav" aria-label="日期">
+        <button id="prev" aria-label="前一天">←</button>
+        <span class="cur num" id="cur"></span>
+        <button id="next" aria-label="后一天">→</button>
+        <button id="today" class="today">今天</button>
+        <button class="music" id="music" aria-label="声音"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor" stroke="none"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="slash" d="M17 9l5 6M22 9l-5 6"/></svg></button>
+      </nav>
+    </div>
+  </div>
+  <div class="copy">
+    <div class="wrap">
+      <div>
+        <div class="eyebrow" id="kicker"></div>
+        <div id="lead"></div>
+        <p class="why" id="why"></p>
+        <p class="conf" id="conf"></p>
+      </div>
+      <div class="meta">
+        <dl id="meta"></dl>
+        <a class="enter" id="enter" href="#">进入 3D 现场 <span>→</span></a>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section id="week">
+    <div class="wrap">
+      <div class="sh">
+        <div><div class="eyebrow">The week ahead</div><h2>这一周的天空</h2></div>
+        <p>每一块的颜色按当天日落时的云量预报调出来：越红，越可能烧起来。百分比是晚霞可能性。点一块切换到那天。</p>
+      </div>
+      <div class="week" id="weekRow"></div>
+    </div>
+  </section>
+
+  <section id="spots">
+    <div class="wrap">
+      <div class="sh">
+        <div><div class="eyebrow">Where to stand</div><h2>去哪看<span id="areaTag" style="color:var(--muted);font-weight:400"></span></h2></div>
+        <p>按日落前一小时能晒到太阳的分钟数排序。每一行的小图是从那里往西看到的真实天际线和太阳落下的位置。点一行看太阳轨迹。</p>
+      </div>
+      <div class="list" id="list"></div>
+      <div class="mine" id="mineWrap" hidden>
+        <div class="eyebrow" style="margin-bottom:14px">Private view · 不参与排名</div>
+        <div class="list" id="mine"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>遮挡由 Environment Agency 1 米 LiDAR 地表模型逐度计算；建筑轮廓 © OpenStreetMap contributors；云量预报来自 Open-Meteo。</p>
+    <p>晚霞可能性是经验估计，尚未用实拍校准；观景点位置可能偏差几十米。所有时间为伦敦当地时间。 <a href="privacy.html">隐私与数据出处</a></p>
+  </div>
+</footer>
+
+<script>
+const D = window.SUNSET_DATA;
+const dates = D.spots[0].days.map(d => d.d);
+// 今天按手机的伦敦日期找，不是数据里的第一天（数据是哪天生成的，第一天就是哪天，过一天就错了）
+const TODAY = Math.max(0, dates.indexOf(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date())));
+let FC_STALE = null;
+let idx = TODAY, openId = null, WEEK = {}, heroKey = '';
+
+// —— 地区：按离 Charing Cross 的方向分组；"离我最近"用手机定位（只存在本机） ——
+const AREAS = [['all', '全伦敦'], ['center', '市中心 · 河边'], ['north', '北伦敦'], ['southeast', '东南'], ['west', '西伦敦'], ['near', '离我最近']];
+const kmXY = (lat, lon) => [(lon + 0.1278) * 69.4, (lat - 51.5074) * 111.2];
+function areaOf(s) {
+  const [x, y] = kmXY(s.lat, s.lon);
+  if (Math.hypot(x, y) < 4.5) return 'center';
+  if (y > 2) return 'north';
+  if (x > 2) return 'southeast';
+  return 'west';
+}
+let area = localStorage.getItem('area') || 'all';
+let me = JSON.parse(localStorage.getItem('me') || 'null');     // {lat, lon}
+if (area === 'near' && !me) area = 'all';
+const distKm = s => me ? Math.hypot(...[0, 1].map(i => kmXY(s.lat, s.lon)[i] - kmXY(me.lat, me.lon)[i])) : null;
+window.yuhuiLocation = (lat, lon) => {
+  if (lat == null) { alert(lon === 'denied' ? '没有定位权限：可以在 设置 → 余晖 → 位置 里打开。' : '暂时拿不到位置，稍后再试。'); area = localStorage.getItem('area') || 'all'; if (area === 'near') area = 'all'; render(); return; }
+  me = { lat, lon }; localStorage.setItem('me', JSON.stringify(me));
+  area = 'near'; localStorage.setItem('area', area); render();
+};
+function locate() {
+  if (window.webkit?.messageHandlers?.locate) return window.webkit.messageHandlers.locate.postMessage(1);   // App 里：系统定位
+  if (!navigator.geolocation) return window.yuhuiLocation(null, 'failed');
+  navigator.geolocation.getCurrentPosition(p => window.yuhuiLocation(p.coords.latitude, p.coords.longitude),
+    e => window.yuhuiLocation(null, e.code === 1 ? 'denied' : 'failed'), { maximumAge: 600000, timeout: 15000 });
+}
+function setArea(v) {
+  if (v === 'near') { locate(); return; }          // 拿到位置后再切过去
+  area = v; localStorage.setItem('area', v); render();
+}
+const WK = '日一二三四五六';
+const wk = d => '周' + WK[new Date(d + 'T12:00:00Z').getUTCDay()];
+const cn = d => { const [, m, dd] = d.split('-').map(Number); return `${m}月${dd}日`; };
+const dirName = a => ['北', '东北', '东', '东南', '南', '西南', '西', '西北'][Math.round(((a % 360) + 360) % 360 / 45) % 8];
+const londonTime = ms => new Date(ms).toLocaleTimeString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit' });
+const plain = s => s.replace(/<[^>]+>/g, '');
+
+// —— 天空配色：按晚霞可能性在"灰"和"烧"之间插值（色卡、小图、开场底色共用）——
+function sky(score, ok) {
+  const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+  const t = ok ? Math.max(0, Math.min(1, score / 0.7)) : 0.25;
+  const c = [mix([46, 52, 62], [34, 30, 64], t), mix([96, 102, 112], [150, 64, 92], t), mix([150, 150, 150], [232, 104, 70], t), mix([188, 182, 172], [250, 184, 110], t)];
+  return c.map(x => `rgb(${x.join(',')})`);
+}
+const skyCSS = (score, ok) => { const [a, b, c, d] = sky(score, ok); return `linear-gradient(180deg, ${a} 0%, ${b} 45%, ${c} 78%, ${d} 100%)`; };
+
+// —— 每行的小天际线：一小幅当天的日落 ——
+let gid = 0;
+function spark(spot, day, w) {
+  const W = 260, H = 52, h = spot.horizon, n = h.angle.length, az0 = 212, az1 = 318, id = 'g' + (gid++);
+  const X = a => (a - az0) / (az1 - az0) * W, Y = v => H - 2 - (Math.max(-0.5, Math.min(7, v)) + 0.5) / 7.5 * (H - 8);
+  let p = `M0,${H} `;
+  for (let i = 0; i < n; i += 2) { const a = h.az0 + i * h.step; if (a >= az0 && a <= az1) p += `L${X(a).toFixed(1)},${Y(h.angle[i]).toFixed(1)} `; }
+  p += `L${W},${H} Z`;
+  const [a, b, c, d] = sky(w?.score ?? 0, w?.ok);
+  const sa = day.actualAz ?? day.astroAz, sy = Y((day.actual ? (h.angle[Math.round((sa - h.az0) / h.step)] ?? 0) : 0) + 0.35);
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+    <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${b}"/><stop offset=".7" stop-color="${c}"/><stop offset="1" stop-color="${d}"/></linearGradient></defs>
+    <rect width="${W}" height="${H}" fill="url(#${id})"/>
+    ${day.actual ? `<circle cx="${X(sa)}" cy="${sy}" r="3.2" fill="#fff6e2"/>` : ''}
+    <path d="${p}" fill="#0b0b0c"/></svg>`;
+}
+
+// —— 展开后的详细图：天际线 + 太阳轨迹 ——
+function detailChart(spot, day) {
+  const W = 900, H = 180, pad = 8, h = spot.horizon, n = h.angle.length;
+  const azMin = h.az0, azMax = h.az0 + h.step * (n - 1);
+  const X = a => pad + (a - azMin) / (azMax - azMin) * (W - 2 * pad);
+  const Y = v => H - 24 - (Math.max(-1, Math.min(10, v)) + 1) / 11 * (H - 38);
+  let p = `M${X(azMin)},${H - 24} `;
+  h.angle.forEach((v, i) => { p += `L${X(azMin + i * h.step).toFixed(1)},${Y(v).toFixed(1)} `; });
+  p += `L${X(azMax)},${H - 24} Z`;
+  const [y0, m0, d0] = day.d.split('-').map(Number);
+  let dots = '';
+  for (let t = Date.UTC(y0, m0 - 1, d0, 13); t < Date.UTC(y0, m0 - 1, d0, 22); t += 240e3) {
+    const [az, el] = sunPos(spot.lat, spot.lon, t);
+    if (el > 10 || el < -1 || az < azMin || az > azMax) continue;
+    const blocked = el + 0.27 < h.angle[Math.max(0, Math.min(n - 1, Math.round((az - azMin) / h.step)))];
+    dots += `<circle cx="${X(az).toFixed(1)}" cy="${Y(el).toFixed(1)}" r="2.4" fill="${blocked ? '#4a4744' : '#f0a35e'}"/>`;
+  }
+  const lms = spot.landmarks.filter(l => l.visible && l.az >= azMin && l.az <= azMax).sort((a, b) => a.az - b.az)
+    .map((l, i) => { const y = Math.max(16, Y(l.top) - 8 - (i % 2) * 14);
+      return `<line x1="${X(l.az)}" x2="${X(l.az)}" y1="${Y(l.top)}" y2="${y + 3}" stroke="rgba(255,255,255,.25)"/><text x="${Math.max(30, Math.min(W - 30, X(l.az)))}" y="${y - 2}" text-anchor="middle" font-size="11" fill="#b9b4ad">${l.name}</text>`; }).join('');
+  const ticks = [210, 240, 270, 300, 330].filter(a => a >= azMin && a <= azMax)
+    .map(a => `<text x="${X(a)}" y="${H - 6}" text-anchor="middle" font-size="11" fill="#7d7973">${a}° ${dirName(a)}</text>`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${spot.name}的天际线和太阳轨迹">
+    <rect width="${W}" height="${H}" fill="#131315"/>
+    <line x1="${pad}" x2="${W - pad}" y1="${Y(0)}" y2="${Y(0)}" stroke="rgba(255,255,255,.08)"/>
+    <path d="${p}" fill="#2b2a2d"/>${lms}${dots}${ticks}</svg>
+    <div class="cap">深色：往西看到的建筑、树和地形（纵向放大）。橙点：太阳每 4 分钟的位置；暗点表示被挡住。</div>`;
+}
+
+function rowHTML(s, day, rank, w) {
+  const isWin = s.windowAz != null;
+  const light = isWin || !day.actual ? 0 : day.lightMin;
+  const lightTxt = isWin ? `窗户朝${dirName(s.windowAz)}` : day.actual ? `${day.lightMin} 分钟阳光` : '看不到日落';
+  const sub = isWin ? '看日落后的粉色光带' : day.actual ? (day.lost > 0 ? `比天文日落早 ${day.lost} 分钟` : '和天文日落同时') : '整晚被挡住';
+  const align = day.align.length ? `<p class="al">太阳会经过 ${day.align.map(a => `${a.name}（${a.t} 左右）`).join('、')}。</p>` : '';
+  const winOff = isWin ? Math.abs(((day.astroAz - s.windowAz + 540) % 360) - 180) : 0;
+  const winTxt = !isWin ? '' : winOff > 70
+    ? `<p>窗户朝 ${s.windowAz}°（${dirName(s.windowAz)}），日落在 ${Math.round(day.astroAz)}°（${dirName(day.astroAz)}），太阳不在窗户视野里。窗外看到的是被夕阳照亮的城市，以及日落后天空的粉色光带。</p>`
+    : `<p>窗户朝 ${s.windowAz}°（${dirName(s.windowAz)}），日落在 ${Math.round(day.astroAz)}°（${dirName(day.astroAz)}），在窗户视野里。</p>`;
+  return `<div class="row ${openId === s.id ? 'open' : ''}" data-id="${s.id}">
+    <div class="rk">${rank ? String(rank).padStart(2, '0') : ''}</div>
+    <div><div class="nm">${s.name}</div><div class="nt">${me ? `<span class="dist">离你 ${distKm(s).toFixed(1)} km</span> · ` : ''}${s.note}</div></div>
+    <div class="tm num">${day.actual ?? '—'}<small>${day.actual ? '太阳消失' : '&nbsp;'}</small></div>
+    <div class="lt ${light < 15 ? 'low' : ''}">${lightTxt}<small>${sub}</small><i style="--w:${Math.min(100, light / 60 * 100)}%"></i></div>
+    <div class="spark">${spark(s, day, w)}</div>
+    <a class="go" href="view.html?spot=${s.id}&d=${day.d}" onclick="event.stopPropagation()" aria-label="${s.name} 3D 现场">3D</a>
+    <div class="detail">${winTxt}<p>${isWin ? '' : `${day.block}。`}金色时刻 ${day.gold} 开始，天文日落 ${day.astro}。</p>${align}${detailChart(s, day)}</div>
+  </div>`;
+}
+
+function setHero(spot, date, w) {
+  const key = spot.id + date;
+  document.getElementById('heroSky').style.background = skyCSS(w?.score ?? 0, w?.ok);
+  if (key === heroKey) return;
+  heroKey = key;
+  const f = document.getElementById('view3d');
+  f.classList.remove('ready');
+  // 晚霞可能好的日子停在日落后几分钟（云被染红的时候），否则停在太阳贴着地平线的时候
+  const t = w && w.ok && w.score >= 0.25 ? 5 : -3;
+  clearTimeout(setHero.tm);
+  setHero.tm = setTimeout(() => { f.src = `view.html?spot=${spot.id}&d=${date}&embed=1&t=${t}`; }, 250);
+}
+addEventListener('message', e => {
+  if (e.source === document.getElementById('view3d').contentWindow && e.data === 'sunset-view-ready') document.getElementById('view3d').classList.add('ready');
+});
+
+function render() {
+  const date = dates[idx], w = WEEK[date];
+  document.getElementById('cur').textContent = `${wk(date)} ${cn(date)}`;
+  const all = D.spots.map(s => ({ s, day: s.days[idx] }));
+  const byLight = (a, b) => (b.day.lightMin - a.day.lightMin) || ((a.day.lost ?? 999) - (b.day.lost ?? 999));
+  let pub;
+  if (area === 'near' && me) {
+    // 离我最近：最近的几个点（含自己家的窗户；不超过最近那个的距离 + 5 公里，最多 5 个）
+    const near = [...all].sort((a, b) => distKm(a.s) - distKm(b.s));
+    const d0 = distKm(near[0].s);
+    pub = near.filter((x, i) => i < 5 && distKm(x.s) <= d0 + 5);   // 纯按距离：离你最近的排第一，首页也用它
+  } else {
+    pub = all.filter(x => x.s.windowAz == null && (area === 'all' || areaOf(x.s) === area)).sort(byLight);
+  }
+  const mine = all.filter(x => x.s.windowAz != null && !pub.includes(x));
+  gid = 0;
+  document.getElementById('areaTag').textContent = area === 'all' ? '' : ' · ' + AREAS.find(a => a[0] === area)[1];
+  document.getElementById('list').innerHTML = pub.map((x, i) => rowHTML(x.s, x.day, i + 1, w)).join('');
+  document.getElementById('mineWrap').hidden = !mine.length;
+  document.getElementById('mine').innerHTML = mine.map(x => rowHTML(x.s, x.day, null, w)).join('');
+  document.querySelectorAll('.row').forEach(r => r.onclick = () => { openId = openId === r.dataset.id ? null : r.dataset.id; render(); });
+
+  // 开场
+  const best = pub[0], day = best.day;
+  // 地区菜单用页面自己画的，不用 <select>：App 里的 WebView 弹不出系统选择器
+  const lbl = ([v, t]) => v === 'all' ? 'London · ' + t : v === 'near' ? '📍 ' + t : t;
+  document.getElementById('kicker').innerHTML = `<span class="areaWrap" id="areaWrap"><button class="area" id="area" aria-haspopup="true">${lbl(AREAS.find(a => a[0] === area))}</button>
+    <span class="areaMenu" role="menu">${AREAS.map(a => `<button data-v="${a[0]}" class="${a[0] === area ? 'on' : ''}" role="menuitem">${lbl(a)}</button>`).join('')}</span></span>
+    · ${idx === TODAY ? '今晚' : idx === TODAY + 1 ? '明晚' : wk(date)} · ${cn(date)}`;
+  const wrapEl = document.getElementById('areaWrap');
+  document.getElementById('area').onclick = e => { e.stopPropagation(); wrapEl.classList.toggle('open'); };
+  wrapEl.querySelectorAll('.areaMenu button').forEach(b => b.onclick = e => { e.stopPropagation(); wrapEl.classList.remove('open'); setArea(b.dataset.v); });
+  let lead, why;
+  if (w && w.ok) {
+    const s = w.score;
+    const head = s >= 0.5 ? '晚霞可能很好' : s >= 0.25 ? '会有一些颜色' : w.short === '晴，干净' ? '干净的日落' : '大概率灰蒙蒙';
+    lead = `<div class="big num">${Math.round(s * 100)}<small>%</small></div><div class="head">${head}</div>`;
+    why = plain(w.text) + (FC_STALE ? `（现在取不到新预报，用的是 ${FC_STALE} 取到的）` : '');
+  } else {
+    lead = `<div class="big num">${day.astro}</div><div class="head">日落</div>`;
+    why = WEEK.__none ? '现在取不到天气预报（没网或者接口忙），只能告诉你太阳在哪、几点落。' : Object.keys(WEEK).length ? '这一天超出天气预报范围，只能告诉你太阳在哪、几点落。' : '正在读取云量预报…';
+  }
+  document.getElementById('lead').innerHTML = lead;
+  document.getElementById('why').textContent = why;
+  document.getElementById('conf').innerHTML = w && w.ok && w.models && w.models.length
+    ? `<b>${w.conf}</b> · ${SS.voteText(w)} · <a href="data.html?d=${date}">看数据和怎么算的 →</a>`
+    : `<a href="data.html?d=${date}">看数据和怎么算的 →</a>`;
+  document.getElementById('meta').innerHTML = `
+    <dt>天文日落</dt><dd>${day.astro}</dd>
+    <dt>方向</dt><dd>${Math.round(day.astroAz)}° ${dirName(day.astroAz)}</dd>
+    <dt>金色时刻</dt><dd>${day.gold} 起</dd>
+    <dt>${area === 'near' && me ? '离你最近' : '最佳位置'}</dt><dd>${best.s.name}</dd>`;
+  document.getElementById('enter').href = `view.html?spot=${best.s.id}&d=${date}`;
+  setHero(best.s, date, w);
+
+  // 一周
+  const days = dates.slice(TODAY, TODAY + 8);
+  const ok = days.map(d => WEEK[d]).filter(x => x && x.ok);
+  const top = ok.reduce((a, b) => (!a || b.score > a.score ? b : a), null);
+  document.getElementById('weekRow').innerHTML = days.map(d => {
+    const x = WEEK[d], sel = d === date ? 'sel' : '';
+    if (!x || !x.ok) return `<button class="day ${sel}" data-d="${d}"><div class="na">${Object.keys(WEEK).length ? '暂无预报' : '…'}</div><div class="dn">${wk(d)}</div><div class="dd num">${cn(d)}</div></button>`;
+    return `<button class="day ${sel}" data-d="${d}" title="${plain(x.text)}">
+      <div class="swatch" style="background:${skyCSS(x.score, true)}">
+        ${top && x === top && top.score >= 0.2 ? '<span class="best">BEST</span>' : ''}<span class="sun"></span>
+        <span class="pc num">${Math.round(x.score * 100)}%</span></div>
+      <div class="dn">${wk(d)}</div><div class="dd num">${cn(d)} · ${londonTime(x.sunset)}</div><div class="sh2">${x.short}</div>${x.conf && x.conf !== '把握较大' ? `<div class="cf">${x.conf}</div>` : ''}</button>`;
+  }).join('');
+  document.querySelectorAll('.day').forEach(b => b.onclick = () => { idx = dates.indexOf(b.dataset.d); render(); });
+}
+
+document.addEventListener('click', () => document.getElementById('areaWrap')?.classList.remove('open'));
+document.getElementById('prev').onclick = () => { idx = Math.max(TODAY, idx - 1); render(); };
+document.getElementById('next').onclick = () => { idx = Math.min(dates.length - 1, idx + 1); render(); };
+// 一直留在后台、过了午夜再切回来：日期还停在昨天，刷新一下回到今天
+{ const born = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date());
+  const chk = () => { if (document.visibilityState === 'visible' && new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date()) !== born) location.reload(); };
+  document.addEventListener('visibilitychange', chk); addEventListener('pageshow', chk); addEventListener('focus', chk); }
+document.getElementById('today').onclick = () => { idx = TODAY; render(); };
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input, textarea')) return;
+  if (e.key === 'ArrowLeft') document.getElementById('prev').click();
+  if (e.key === 'ArrowRight') document.getElementById('next').click();
+});
+render();
+
+// 天空好不好看全伦敦差不多：用市中心（Waterloo Bridge）往日落方向的光路来算
+(async () => {
+  const ref = D.spots.find(s => s.id === 'waterloo-bridge') || D.spots[0];
+  const fc = await SS.fetchClouds(ref.lat, ref.lon, ref.days[TODAY].astroAz);
+  if (fc) SS.week(fc, ref.lat, ref.lon, dates.slice(TODAY, TODAY + 8)).forEach(x => { WEEK[x.d] = x; });
+  if (fc && fc.staleAt) FC_STALE = new Date(fc.staleAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' });
+  else WEEK.__none = true;
+  heroKey = '';   // 预报到了以后按天气重新决定开场画面的时刻
+  render();
+})();
+</script>
+<script src="music.js"></script>
+<script>YuhuiMusic.button(document.getElementById('music'))</script>
+</body>
+</html>

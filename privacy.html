@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>余晖 · 隐私与数据出处</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="余晖">
+<meta name="theme-color" content="#0b0b0c">
+<script>/* 离线缓存只在正式网站上开；本机调试（localhost）加 ?sw=1 才开，免得改了数据还读到旧缓存 */ if ('serviceWorker' in navigator && location.protocol === 'https:' || /[?&]sw=1/.test(location.search)) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
+<style>
+  :root { --bg:#0b0b0c; --fg:#ede9e3; --fg-2:#b9b4ad; --muted:#7d7973; --hair:rgba(255,255,255,.09); --amber:#f0a35e;
+    --font:"SF Pro Display", -apple-system, "Helvetica Neue", "PingFang SC", sans-serif; }
+  html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.65 var(--font); -webkit-font-smoothing:antialiased; }
+  a { color:var(--amber); text-decoration:none; }
+  .wrap { max-width:760px; margin:0 auto; padding:calc(22px + env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) calc(56px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
+  .back { color:var(--fg-2); font-size:14px; }
+  h1 { font-size:28px; font-weight:600; margin:16px 0 4px; }
+  h2 { font-size:19px; font-weight:600; margin:34px 0 8px; padding-top:26px; border-top:1px solid var(--hair); }
+  p, li { color:var(--fg-2); }
+  b { color:var(--fg); font-weight:600; }
+  ul { padding-left:20px; }
+  .muted { color:var(--muted); font-size:13.5px; }
+  .en { margin-top:40px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="back" href="index.html">← 余晖</a>
+  <h1>隐私与数据出处</h1>
+  <p class="muted">更新于 2026 年 12 月</p>
+
+  <h2>一句话</h2>
+  <p>余晖<b>不收集、不上传任何个人数据</b>。没有账号，没有统计、广告或追踪代码。</p>
+
+  <h2>位置</h2>
+  <p>只有你点"离我最近"时才读取一次位置，用来在手机上算每个观景点离你多远。位置<b>不会离开你的手机</b>，也不会被保存。</p>
+
+  <h2>存在手机上的东西</h2>
+  <ul>
+    <li>你给晚霞打的分：用来在手机上校准"晚霞可能性"。</li>
+    <li>最近一次取到的天气预报（12 小时内有效）：没网的时候先拿它顶上。</li>
+    <li>声音开关等设置。</li>
+  </ul>
+  <p>这些都只存在 App 自己的本地存储里。删掉 App 就跟着删除；用网页版的话，在浏览器里清除这个网站的数据就行。网页版还会把三维地形等大文件缓存在浏览器里，下次打开不用重新下载。</p>
+
+  <h2>App 会连接的网站</h2>
+  <p>下面这些请求里只有观景点的公开坐标和日期，<b>不含你的位置，也不含任何身份信息</b>。和所有网络请求一样，对方服务器能看到你的 IP 地址。</p>
+  <ul>
+    <li><b>Open-Meteo</b>（open-meteo.com）：云量和降水预报。</li>
+    <li><b>EUMETSAT</b>（view.eumetsat.int）：卫星云图，只在"怎么算的"页面加载。</li>
+    <li><b>unpkg</b>（unpkg.com）：三维视图用的开源图形库 three.js。</li>
+  </ul>
+
+  <h2>数据出处</h2>
+  <ul>
+    <li>地形与建筑高度：Environment Agency 1 m LiDAR，© Environment Agency copyright and/or database right，按 Open Government Licence v3.0 使用。</li>
+    <li>建筑、道路、铁路、水面：© OpenStreetMap contributors，ODbL。</li>
+    <li>天气预报：Open-Meteo.com（CC BY 4.0），数据来自英国气象局、ECMWF、DWD、NOAA、Météo-France。</li>
+    <li>卫星图像：© EUMETSAT。</li>
+    <li>地面相机检验：Powered by TfL Open Data；含 OS 数据 © Crown copyright and database rights 2016。</li>
+    <li>海岸线：Natural Earth（公有领域）。</li>
+    <li>三维引擎：three.js（MIT 许可）。背景音乐是 App 现场合成的，不用任何音频素材。</li>
+  </ul>
+
+  <h2>联系</h2>
+  <p>有问题或建议，请通过 App Store 页面上的开发者联系方式找我。</p>
+
+  <div class="en">
+    <h2>In English</h2>
+    <p>Yuhui collects <b>no personal data</b>. There are no accounts, analytics, ads or trackers. Your location is read only when you tap "nearest to me", is used on your device to sort viewpoints by distance, and is never sent anywhere or stored. Your sunset ratings, the last weather forecast and your settings stay in the app's local storage and are deleted with the app. The app requests weather forecasts from Open-Meteo, satellite images from EUMETSAT and the three.js library from unpkg. These requests contain only public viewpoint coordinates and dates. Like any web request, they reveal your IP address to those servers.</p>
+  </div>
+</div>
+</body>
+</html>

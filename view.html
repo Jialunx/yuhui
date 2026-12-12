@@ -1,0 +1,3024 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<style>/* 连点两下按钮不要把整页放大 */ html, body, button, select, input, a, label { touch-action: manipulation; }</style>
+<title>3D 看现场 · 伦敦日落去哪拍</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="余晖">
+<meta name="theme-color" content="#0b0b0c">
+<script>/* 离线缓存只在正式网站上开；本机调试（localhost）加 ?sw=1 才开，免得改了数据还读到旧缓存 */ if ('serviceWorker' in navigator && location.protocol === 'https:' || /[?&]sw=1/.test(location.search)) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
+<script src="data.js"></script>
+<script src="sun.js"></script>
+<script src="calib.js"></script>
+<script src="config.js"></script>
+<script src="sunset-score.js"></script>
+<script src="mesh/index.js"></script>
+<script type="importmap">{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/", "three/examples/jsm/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }</script>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; background:#000; color:#f2ebe3;
+    font:14px/1.45 -apple-system, "PingFang SC", "Helvetica Neue", sans-serif; }
+  #c { position:fixed; inset:0; width:100%; height:100%; display:block; cursor:grab; touch-action:none; }
+  #c:active { cursor:grabbing; }
+  .panel { position:fixed; background:rgba(20,16,13,.72); backdrop-filter: blur(8px); border:1px solid rgba(255,255,255,.08); border-radius:12px; }
+  #top { left:calc(12px + env(safe-area-inset-left)); right:calc(12px + env(safe-area-inset-right)); top:calc(12px + env(safe-area-inset-top)); padding:10px 14px; display:flex; flex-wrap:wrap; gap:10px 18px; align-items:center; }
+  #top a { color:#ffb347; text-decoration:none; }
+  /* 顶栏空出来的地方写观景点坐标，放不下就省略掉 */
+  #coord { cursor:pointer; -webkit-user-select:all; user-select:all; flex:1 0 auto; text-align:right; font-size:10.5px; line-height:1.25; color:#a89d91; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  /* 地点选择：自己画的列表，按今天日落好坏排，右边写阳光分钟数 */
+  .spotWrap { position:relative; flex:0 1 auto; min-width:0; display:flex; }
+  #spotBtn { max-width:240px; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:left; }
+  #spotBtn::after { content:" ▾"; color:#a89d91; }
+  #spotMenu { display:none; position:absolute; left:0; top:calc(100% + 8px); z-index:30; width:min(330px, calc(100vw - 40px));
+    max-height:min(70vh, 520px); overflow-y:auto; padding:6px; border-radius:14px; background:rgba(24,21,19,.96);
+    border:1px solid rgba(255,255,255,.1); box-shadow:0 12px 40px rgba(0,0,0,.5); -webkit-overflow-scrolling:touch; }
+  .spotWrap.open #spotMenu { display:block; }
+  #spotMenu .hd { padding:6px 10px 8px; font-size:11.5px; color:#a89d91; line-height:1.45; }
+  #spotMenu .hd b { color:#ffb347; font-weight:600; }
+  #spotMenu button { display:flex; width:100%; gap:10px; align-items:baseline; background:none; border:0; border-radius:9px; padding:9px 10px; text-align:left; color:#f2ebe3; }
+  #spotMenu button.on { background:rgba(255,255,255,.08); }
+  #spotMenu .nm { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #spotMenu .rk { color:#7d736a; font-size:12px; width:16px; flex:none; font-variant-numeric:tabular-nums; }
+  #spotMenu .info { flex:none; font-size:12px; color:#c9bdb0; font-variant-numeric:tabular-nums; }
+  #spotMenu .info.good { color:#7fd18b; } #spotMenu .info.none { color:#7d736a; }
+  #top h1 { font-size:16px; margin:0; font-weight:600; }
+  select, input[type=date], button { background:#2a241f; color:inherit; border:1px solid #4a4038; border-radius:8px; padding:5px 9px; font:inherit; }
+  button { cursor:pointer; }
+  #bottom { left:calc(12px + env(safe-area-inset-left)); right:calc(12px + env(safe-area-inset-right)); bottom:calc(12px + env(safe-area-inset-bottom)); padding:12px 16px; }
+  .timeline { display:flex; align-items:center; gap:12px; }
+  #time { flex:1; accent-color:#ffb347; }
+  #clock { font-size:26px; font-variant-numeric: tabular-nums; min-width:76px; font-weight:600; }
+  #status { display:flex; flex-wrap:wrap; gap:6px 18px; margin-top:6px; color:#c9bdb0; font-size:13px; }
+  /* 落山后：这次晚霞实际怎么样（记在手机里，以后用来校准"晚霞可能性"） */
+  #rate { display:flex; align-items:center; gap:6px; margin-top:8px; padding-top:8px; border-top:1px solid rgba(255,255,255,.08); font-size:12.5px; color:#c9bdb0; white-space:nowrap; }
+  #rate[hidden] { display:none; }
+  #rate .q { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+  #rate button { flex:none; padding:4px 9px; border-radius:999px; border:1px solid rgba(255,255,255,.16); background:rgba(255,255,255,.06); color:#f2ebe3; font-size:12.5px; }
+  #rate button.b1 { border-color:rgba(255,140,80,.5); color:#ffb27a; }
+  #rate .done { color:#9fd49a; }
+  #status b { color:#f2ebe3; font-weight:600; }
+  .pill { padding:1px 9px; border-radius:999px; font-weight:600; }
+  .vis { background:rgba(127,209,139,.18); color:#7fd18b; }
+  .blk { background:rgba(224,122,95,.2); color:#e07a5f; }
+  .set { background:rgba(255,255,255,.1); color:#c9bdb0; }
+  #marks { position:fixed; left:0; right:0; bottom:120px; height:16px; pointer-events:none; }
+  .lab { position:fixed; transform:translate(-50%, -100%); pointer-events:none; font-size:12px; color:#fff;
+    text-shadow:0 1px 3px #000, 0 0 6px #000; white-space:nowrap; text-align:center; }
+  .lab::after { content:""; display:block; width:1px; height:var(--l, 14px); margin:2px auto 0; background:rgba(255,255,255,.7); }
+  .lab.sun { color:#ffd27a; }
+  .clouds { display:flex; flex-wrap:wrap; align-items:center; gap:6px 16px; margin-top:8px; padding-top:8px; border-top:1px solid rgba(255,255,255,.08); font-size:13px; color:#c9bdb0; }
+  .clouds label { display:flex; align-items:center; gap:6px; }
+  .clouds input[type=range] { width:90px; accent-color:#9fb4d0; }
+  .clouds output { min-width:34px; color:#f2ebe3; font-variant-numeric: tabular-nums; }
+  #verdict { width:100%; color:#f2ebe3; }
+  #verdict b { color:#ffb347; }
+  #verdict .vshort { display:none; }
+  #verdict .vconf { display:inline-block; margin-left:6px; padding:1px 6px; border-radius:999px; font-size:11px; vertical-align:1px; background:rgba(255,255,255,.08); color:#c9bdb0; white-space:nowrap; }
+  #verdict .vconf.hi { color:#9fd49a; } #verdict .vconf.lo { color:#f0a27a; }
+  #verdict .vmods { display:block; margin-top:4px; color:#a99d90; font-size:12px; }
+  #verdict .vlink { color:#ffb27a; text-decoration:none; white-space:nowrap; }
+  #mini { right:calc(12px + env(safe-area-inset-right)); top:calc(72px + env(safe-area-inset-top)); width:150px; height:150px; padding:0; overflow:hidden; cursor:pointer; transition:width .2s, height .2s; }
+  #bigmap { position:fixed; inset:calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); z-index:30; display:none; border-radius:14px; overflow:hidden; background:#ebe5d8; box-shadow:0 10px 40px rgba(0,0,0,.45); touch-action:none; }
+  #bigmap.on { display:block; }
+  #bigmap canvas { width:100%; height:100%; display:block; cursor:grab; }
+  #bigX { position:absolute; right:10px; top:10px; width:36px; height:36px; border-radius:50%; border:0; background:rgba(30,26,22,.78); color:#fff; font-size:16px; cursor:pointer; }
+  #bigHint { position:absolute; left:12px; bottom:10px; font:12px system-ui; color:#6f685e; background:rgba(255,255,255,.75); padding:4px 8px; border-radius:8px; pointer-events:none; }
+  #mini canvas { width:100%; height:100%; display:block; }
+  #mini .mn { position:absolute; left:7px; top:4px; font:600 11px system-ui; color:#6f685e; pointer-events:none; }
+  @media (max-width: 640px) { #mini { width:108px; height:108px; } }
+  #hint { left:50%; transform:translateX(-50%); top:calc(72px + env(safe-area-inset-top)); padding:5px 12px; font-size:12px; color:#c9bdb0; }
+  #ctog { display:none; }
+  /* 窄屏（手机竖屏、iPhone Duo 合上时的外屏）：面板收紧，云量滑块收进按钮里，把画面让出来 */
+  /* Duo 打开后竖着拿（宽 700 多）也按手机排：顶栏一排、底部面板收起 */
+  @media (max-width: 640px), (orientation: portrait) and (max-width: 1100px) {
+    #hint { display:none; }
+    #top { padding:8px 10px; gap:8px; }
+    #top select { flex:1; min-width:0; max-width:none; }
+    .spotWrap { flex:0 1 auto; min-width:0; } #top #spotBtn { flex:0 1 auto; min-width:0; max-width:none; }   /* 地名太长就省略，给坐标让位 */
+    #top input[type=date] { width:112px; padding:5px 6px; }
+    #heading, #top > span[style*="flex:1"] { display:none; }
+    /* 顶栏挤在一行：按钮只留"窗外""太阳"两个字，地点选择框自己缩 */
+    #top { flex-wrap:nowrap; }
+    #top .lg { display:none; }
+    #top button { flex:none; padding-left:9px; padding-right:9px; }
+    #top input[type=date] { width:96px; flex:none; font-size:12.5px; padding-left:5px; padding-right:3px; }
+    #top { gap:6px; }
+    #top #spotBtn { min-width:104px; }
+  }
+  /* Duo 合上的外屏（右边还让出状态栏，实际只有 350 左右宽）：坐标不放，地名按钮跟着缩，不压住日期 */
+  @media (max-width: 520px) {
+    #top #coord { display:none; }
+    #top .spotWrap { flex:1 1 auto; min-width:0; }
+    #top #spotBtn { min-width:0; width:100%; padding-left:8px; padding-right:6px; }
+    #top input[type=date] { width:106px; font-size:12px; padding-left:4px; padding-right:2px; }
+    #top { gap:5px; padding:7px 8px; }
+    #credit { display:none; }
+  }
+  /* 手机（竖屏、横屏、Duo 内外屏）：底部面板只留时间轴 + 一行要点，其余点"详情"展开 */
+  @media (max-width: 640px), (max-height: 720px), (orientation: portrait) and (max-width: 1100px) {
+    #hint { display:none; }
+    #credit { display:none; }
+    #bottom { padding:6px 10px 7px; border-radius:10px;
+      left:calc(8px + env(safe-area-inset-left)); right:calc(8px + env(safe-area-inset-right)); bottom:calc(6px + env(safe-area-inset-bottom)); }
+    .timeline { gap:8px; }
+    #play { padding:2px 8px; font-size:12px; }
+    #clock { font-size:17px; min-width:48px; }
+    #status { font-size:11.5px; gap:2px 10px; margin-top:3px; }
+    #bottom:not(.open) #status > span:nth-child(2), #bottom:not(.open) #status > span:nth-child(4),
+    #bottom:not(.open) #status > span:nth-child(5), #bottom:not(.open) #status > span:nth-child(n+6) { display:none; }
+    .pill { padding:0 7px; }
+    .clouds { font-size:11.5px; gap:4px 12px; }
+    #ctog { display:inline-block; padding:1px 8px; font-size:11.5px; margin-left:auto; }
+    #bottom:not(.open) .clouds > span:first-child, #bottom:not(.open) .clouds label, #bottom:not(.open) #csrcNote,
+    #bottom:not(.open) #verdict .vtxt { display:none; }
+    #verdict { display:flex; align-items:baseline; gap:10px; min-width:0; white-space:nowrap; }
+    #verdict .vshort { display:block; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; color:#c9bdb0; font-size:11.5px; }
+    #bottom.open #verdict { display:block; white-space:normal; }
+    #bottom.open #verdict .vshort { display:none; }
+    #bottom:not(.open) .clouds { margin-top:3px; padding-top:4px; flex-wrap:nowrap; }
+    #verdict { flex:1; width:auto; }
+    .clouds input[type=range] { width:72px; }
+    /* 展开的详情：第一行"云：预报"和收起；第二行三条云量滑条平分；最后是一整段结论，不再东一块西一块地折行 */
+    #bottom.open .clouds { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px 14px; align-items:center; }
+    #bottom.open .clouds > span:first-child { grid-row:1; grid-column:1 / 3; }
+    #bottom.open #ctog { grid-row:1; grid-column:3; justify-self:end; margin:0; }
+    #bottom.open .clouds label { grid-row:2; display:grid; grid-template-columns:1fr auto; gap:2px 4px; }
+    #bottom.open .clouds label input[type=range] { grid-column:1 / -1; grid-row:2; width:100%; margin:0; }
+    #bottom.open .clouds label output { min-width:0; text-align:right; }
+    #bottom.open #csrcNote { grid-row:3; grid-column:1 / -1; }
+    #bottom.open #csrcNote:empty { display:none; }
+    #bottom.open #verdict { grid-row:4; grid-column:1 / -1; line-height:1.55; font-size:12.5px; padding-top:6px; border-top:1px solid rgba(255,255,255,.06); }
+  }
+  #credit { position:fixed; right:14px; bottom:4px; font-size:10px; color:rgba(255,255,255,.45); pointer-events:none; }
+  #loading { position:fixed; inset:0; display:grid; place-items:center; color:#a89d91; }
+  /* 嵌在主页里当主视觉：只留画面 */
+  body.embed #top, body.embed #bottom, body.embed #hint, body.embed #credit, body.embed #labels, body.embed #mini { display:none; }
+  body.embed #loading { color:rgba(255,255,255,.35); font-size:12px; letter-spacing:.2em; }
+ .music { width:34px; height:34px; border-radius:999px; border:1px solid rgba(255,255,255,.28); background:rgba(0,0,0,.18); color:#fff; display:inline-grid; place-items:center; padding:0; cursor:pointer; flex:none; }
+ .music svg { width:16px; height:16px; }
+ .music.off { opacity:.55; }
+ .music.off .wave { display:none; }
+ .music:not(.off) .slash { display:none; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="loading">正在加载高度数据…</div>
+<div id="labels"></div>
+<div id="credit">建筑轮廓 © OpenStreetMap contributors · 高度 Environment Agency LiDAR · 路灯模型 “Lamp post” by Poly by Google (CC-BY 3.0, poly.pizza)</div>
+<div id="top" class="panel">
+  <a href="index.html">←<span class="lg"> 地图</span></a>
+  <select id="spot" hidden></select>
+  <span class="spotWrap"><button id="spotBtn" aria-haspopup="menu"></button><div id="spotMenu" role="menu"></div></span>
+  <input type="date" id="date">
+  <span id="coord" role="button" title="点一下复制坐标"></span>
+  <span id="heading" style="color:#c9bdb0"></span>
+  <span style="flex:1"></span>
+  <button id="toWindow" style="display:none"><span class="lg">看向</span>窗外</button>
+  <button id="toSun"><span class="lg">看向</span>太阳</button>
+  <button class="music" id="music" aria-label="声音"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor" stroke="none"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="slash" d="M17 9l5 6M22 9l-5 6"/></svg></button>
+</div>
+<div id="bigmap"><canvas id="bigC"></canvas><button id="bigX" aria-label="关闭地图">✕</button><div id="bigHint">拖动平移 · 滚轮或双指缩放 · 放大能看到更多地名</div></div>
+<div id="mini" class="panel" title="点开大地图"><canvas id="miniC"></canvas><span class="mn">N</span></div>
+<div id="hint" class="panel">拖动转头看四周 · 滚轮或双指缩放（相当于换焦段）</div>
+<div id="bottom" class="panel">
+  <div class="timeline">
+    <button id="play" aria-label="播放">▶</button>
+    <div id="clock">--:--</div>
+    <input type="range" id="time" min="0" max="170" step="1" value="60" aria-label="时间">
+  </div>
+  <div id="status"></div>
+  <div class="clouds">
+    <span>云：<select id="csrc"><option value="fc">天气预报</option><option value="manual">手动设置</option></select></span>
+    <label>低云 <input type="range" id="cL" min="0" max="100" value="0"><output id="oL"></output></label>
+    <label>中云 <input type="range" id="cM" min="0" max="100" value="0"><output id="oM"></output></label>
+    <label>高云 <input type="range" id="cH" min="0" max="100" value="0"><output id="oH"></output></label>
+    <span id="csrcNote"></span>
+    <div id="verdict"></div>
+    <button id="ctog">详情</button>
+  </div>
+  <div id="rate" hidden></div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+const D = window.SUNSET_DATA, IDX = window.MESH_INDEX;
+const params = new URLSearchParams(location.search);
+const EMBED = params.has('embed');
+if (EMBED) document.body.classList.add('embed');
+let spot = D.spots.find(s => s.id === params.get('spot')) || D.spots.find(s => s.id === 'sky-garden');
+let dayIdx = spot.days.findIndex(d => d.d === params.get('d'));
+if (dayIdx < 0) dayIdx = Math.max(0, spot.days.findIndex(d => d.d === new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date())));   // 没指定日期就用今天（手机的伦敦日期）
+const R = 6371000, K = 0.13;
+const fmtTime = ms => new Date(ms).toLocaleTimeString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit' });
+
+// —— three.js 场景 ——
+const canvas = document.getElementById('c');
+document.getElementById('ctog').onclick = () => {
+  const b = document.getElementById('bottom'); b.classList.toggle('open');
+  document.getElementById('ctog').textContent = b.classList.contains('open') ? '收起' : '详情';
+};
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// 阴影只跟太阳位置有关：太阳动了（拖时间条、换地点）才重算，转镜头和河水流动时不重算——手机上省一大半
+renderer.shadowMap.autoUpdate = false;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, 1, 1, 80000);
+scene.fog = new THREE.Fog(0xb0b8c0, 1500, 16000);
+
+// 画风：默认写实；?style=toy 是明亮的"玩具城市"风（高饱和、浅色墙、蓝灰屋顶、青绿河水、黄绿树）
+// 画面风格：map 地图风（像 Google 地图的 3D：白灰楼、浅色路、薄荷绿公园，不画编出来的窗户）· photo 实景 · model 写实模型 · toy 玩具风
+const HAS_PHOTO = false;
+const STYLE = 'model';   // 只保留写实模型（地图风、实景已去掉）
+const MAP = STYLE === 'map';
+const TOY = MAP || STYLE === 'toy';
+// 写实三维（Google Photorealistic 3D Tiles，和 Google 地图 3D 同一套航拍重建数据）：有密钥时默认用；?style=model 或按钮切回自己的模型
+const PHOTO = STYLE === 'photo';
+if (TOY) renderer.toneMappingExposure = 1.08;
+const hemi = new THREE.HemisphereLight(MAP ? 0xf2f5fa : TOY ? 0xc8dcf0 : 0x9fb4d0, MAP ? 0xd6d2ca : TOY ? 0x8a7a62 : 0x3a3229, TOY ? 1.7 : 0.9);
+scene.add(hemi);
+const sunLight = new THREE.DirectionalLight(0xffffff, 2.5);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(4096, 4096);
+Object.assign(sunLight.shadow.camera, { left: -900, right: 900, top: 900, bottom: -900, near: 10, far: 9000 });
+sunLight.shadow.bias = -0.0004;
+sunLight.shadow.normalBias = 1.5;
+scene.add(sunLight, sunLight.target);
+
+// 天空：按视线高度和离太阳的角距离上色
+const NPT = 6;                                  // 往太阳方向的采样点：0、30、80、150、250、400 公里
+const UP_KM = [0, 30, 80, 150, 250, 400];
+const skyUniforms = {
+  sunDir: { value: new THREE.Vector3(0, 0.1, -1) }, sunEl: { value: 5 }, eyeH: { value: 0 },
+  covL: { value: new Array(NPT).fill(0) }, covM: { value: new Array(NPT).fill(0) }, covH: { value: new Array(NPT).fill(0) },
+  lit: { value: new THREE.Vector3(1, 1, 1) },   // 低/中/高云被阳光照到的程度（几何 × 上游透光）
+  seed: { value: 0 },
+};
+const sky = new THREE.Mesh(new THREE.SphereGeometry(60000, 64, 32), new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, fog: false, uniforms: skyUniforms,
+  vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }`,
+  fragmentShader: `
+    uniform vec3 sunDir; uniform float sunEl, eyeH, seed;
+    uniform float covL[${NPT}], covM[${NPT}], covH[${NPT}];
+    uniform vec3 lit;
+    varying vec3 vDir;
+    const float R = 6371000.;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
+      return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
+    float fbm(vec2 p){ float v = 0., a = .5; for (int i = 0; i < 6; i++){ v += a*noise(p); p = p*2.03 + 17.1; a *= .5; } return v; }
+    float coverAt(float cov[${NPT}], float km){
+      float ups[${NPT}] = float[${NPT}](0., 30., 80., 150., 250., 400.);
+      if (km <= 0.) return cov[0];
+      for (int i = 0; i < ${NPT - 1}; i++) if (km < ups[i+1]) return mix(cov[i], cov[i+1], (km-ups[i])/(ups[i+1]-ups[i]));
+      return cov[${NPT - 1}];
+    }
+    // 一层云：返回 (密度, 到云的水平距离)
+    vec2 layer(vec3 d, float H, float cov[${NPT}], float scale, vec2 stretch){
+      float h = H - eyeH; if (h <= 0.) return vec2(0.);
+      float c2 = 1. - d.y*d.y, a = c2 / (2.*R);
+      float t = (-d.y + sqrt(d.y*d.y + 4.*a*h)) / (2.*a + 1e-12);   // 考虑地球曲率，云层一直延伸到地平线
+      if (d.y < -0.05 || t > 600000.) return vec2(0.);
+      vec2 p = d.xz * t;
+      vec2 sh = normalize(sunDir.xz + 1e-6);
+      float km = dot(p, sh) / 1000.;
+      float cv = coverAt(cov, km) / 100.;
+      if (cv < 0.01) return vec2(0., t);
+      vec2 q = vec2(dot(p, sh), dot(p, vec2(-sh.y, sh.x))) / scale * stretch + seed;
+      float n = fbm(q);
+      float thr = 1. - cv;
+      float dens = smoothstep(thr*0.9 + 0.02, thr*0.9 + 0.22, n * (0.55 + 0.6*cv));
+      dens *= 1. - smoothstep(150000., 600000., t);          // 远处融进雾霭
+      return vec2(dens, t);
+    }
+    vec3 cloudColor(float L, float c, float bright, float H){
+      // 太阳光照到云的颜色：高 → 白，低 → 金，落山后 → 红、粉
+      float e = sunEl;
+      vec3 sunC = e > 6. ? vec3(1.) : e > 1. ? mix(vec3(1.,.62,.32), vec3(1.), (e-1.)/5.) :
+                  e > -1.5 ? mix(vec3(1.,.32,.16), vec3(1.,.62,.32), (e+1.5)/2.5) : mix(vec3(.85,.35,.45), vec3(1.,.32,.16), clamp((e+4.)/2.5, 0., 1.));
+      float day = smoothstep(-6., 10., e);
+      vec3 shade = mix(vec3(.16,.16,.22), vec3(.62,.66,.74), day);      // 背光、没照到的云
+      // 前向散射：靠近太阳的云最亮，背对太阳的一侧只是灰白。太阳越低，整层云越容易被染色、越亮
+      float fwd = 0.42 + 0.28 * pow(c, 3.) + 0.55 * pow(c, 14.);
+      float lowSun = 1. - smoothstep(1., 8., e);
+      vec3 litC = sunC * mix(fwd, 0.75 + 0.9 * pow(c, 6.), lowSun) * bright;
+      return mix(shade, litC, L);
+    }
+    void main(){
+      vec3 d = normalize(vDir);
+      float h = max(d.y, -0.02);
+      float day = smoothstep(-6., 12., sunEl);
+      float low = 1. - smoothstep(-4., 14., abs(sunEl - 2.));
+      vec3 zenith = mix(vec3(.10,.13,.28), vec3(.25,.45,.80), day);
+      vec3 horizon = mix(vec3(.55,.42,.45), vec3(.75,.82,.90), day);
+      horizon = mix(horizon, vec3(1.0,.62,.35), low * .55);
+      vec3 col = mix(horizon, zenith, pow(clamp(h*2.2,0.,1.), .6));
+      float c = max(dot(d, normalize(sunDir)), 0.);
+      col += vec3(1.,.55,.22) * (pow(c, 6.) * .22 + pow(c, 180.) * .45) * (.35 + low);
+      // 太阳对面：日落后地平线上先是蓝灰色的地影，上面一条粉色的"维纳斯带"
+      vec3 anti = normalize(vec3(-sunDir.x, 0., -sunDir.z));
+      float face = pow(max(dot(normalize(vec3(d.x, 0., d.z)), anti), 0.), 1.5);
+      float tw = smoothstep(2.5, -0.5, sunEl) * smoothstep(-8., -3., sunEl);
+      float elev = degrees(asin(clamp(d.y, -1., 1.)));
+      float shadowTop = max(-sunEl * 0.9, 0.);
+      float belt = smoothstep(shadowTop - .5, shadowTop + 1.5, elev) * (1. - smoothstep(shadowTop + 3., shadowTop + 12., elev));
+      col = mix(col, vec3(.93,.62,.70), belt * face * tw * .65);
+      col = mix(col, vec3(.30,.33,.46), (1. - smoothstep(shadowTop - .3, shadowTop + .6, elev)) * face * tw * .7 * step(0., elev));
+      // 太阳圆盘（建筑在前面会自然挡住它）
+      float disc = smoothstep(cos(radians(0.30)), cos(radians(0.24)), c) * step(-1.2, sunEl);
+      col = mix(col, vec3(1.6,1.35,1.0), disc);
+      col += vec3(1.,.8,.5) * pow(c, 4000.) * 1.2;
+      // 地平线以下（地形网格以外的远处地面）：从地平线的天色渐渐过渡到暗的、带雾的地面
+      float below = smoothstep(-0.001, -0.03, d.y);
+      vec3 haze = col * 0.42 + vec3(0.015);
+      col = mix(col, haze, below);
+      // 从远到近叠三层云：高云（卷云，8 km）、中云（高积云，4 km）、低云（层积云，1.2 km）
+      float dd = 1.;
+      vec2 hi = layer(d, 8000., covH, 9000., vec2(0.35, 2.2));
+      col = mix(col, cloudColor(lit.z, c, 1.05, 8000.), hi.x * .8);
+      vec2 mi = layer(d, 4000., covM, 3500., vec2(1., 1.));
+      col = mix(col, cloudColor(lit.y, c, .95, 4000.), mi.x * .92);
+      vec2 lo = layer(d, 1200., covL, 1600., vec2(1., 1.));
+      col = mix(col, cloudColor(lit.x, c, .8, 1200.) * dd, lo.x * .97);
+      // 高光肩部压缩：0.72 以下不动，以上慢慢逼近 1，避免整片天空冲成白色
+      vec3 over = max(col - 0.72, 0.);
+      col = min(col, 0.72) + 0.28 * (1. - exp(-over / 0.28));
+      gl_FragColor = vec4(col, 1.);
+    }`
+}));
+scene.add(sky);
+
+
+let terrain = [], ground, eye = 0, buildingsGroup = null, waterAnim = false;
+
+// —— 立面：在墙上按楼层画窗户。窗玻璃映天空的颜色，天黑后一部分窗户亮灯 ——
+const facadeU = { uLit: { value: 0 }, uFlood: { value: 0 }, uSky: { value: new THREE.Color(0.55, 0.62, 0.72) } };
+function facadeMaterial() {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, facadeU);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec3 binfo;\nvarying vec3 vInfo, vWPos, vWN;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvInfo = binfo; vWPos = (modelMatrix * vec4(transformed, 1.)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform float uLit, uFlood; uniform vec3 uSky;
+        varying vec3 vInfo, vWPos, vWN;
+        float h21(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+        float winMask = 0.; vec3 winGlow = vec3(0.);`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        {
+          vec3 nrm = normalize(vWN);
+          float kind = vInfo.y, seed = vInfo.z, up = vWPos.y - vInfo.x;
+          float dist = distance(cameraPosition, vWPos);
+          if (abs(nrm.y) < 0.4 && up > 0. && ${MAP ? 'false' : 'kind < 8.'}) {
+            vec2 t2 = normalize(vec2(-nrm.z, nrm.x));
+            float u = dot(vWPos.xz, t2);
+            // 参考伦敦真实立面：
+            //  0 排屋（黄/红砖）：层高 3 米，一户约 5.5 米宽两扇高窄的推拉窗，窗间墙比窗宽
+            //  1 中层楼：窗距 3.2–3.8 米，窗占一半
+            //  2 玻璃高楼：整面幕墙，只有很淡的楼板线和竖框
+            //  3 石头老建筑：层高高、窗距大、窗又高又窄
+            // 每栋楼的窗距、窗宽略有不同；排屋和中层楼约三成的墙面（山墙、侧墙、和隔壁共用的墙）没有窗
+            float vr = h21(vec2(seed * 7.1, 2.3));
+            float fh = kind < .5 ? 3.0 : kind < 1.5 ? 3.4 + .4 * vr : kind < 2.5 ? 3.8 : 4.6 + .6 * vr;
+            float pitch = kind < .5 ? 2.75 : kind < 1.5 ? 3.2 + .6 * vr : kind < 2.5 ? 1.5 : 4.0 + .8 * vr;
+            float ww = kind < .5 ? .36 : kind < 1.5 ? .42 + .12 * vr : kind < 2.5 ? .96 : .3;
+            float wh = kind < .5 ? .55 : kind < 1.5 ? .5 : kind < 2.5 ? .78 : .52;
+            float faceId = h21(vec2(floor(atan(nrm.z, nrm.x) * 1.27 + .5) + seed * 3.7, seed));
+            float blank = (kind < 1.5 && faceId < .3) ? 0. : 1.;
+            float px = max(fwidth(vWPos.y), fwidth(u)) + 1e-4;
+            // 窗距在屏幕上小于约 10 像素就淡掉（远处的楼是一整面墙的颜色，不是一张方格纸）
+            float detail = 1. - smoothstep(.09, .22, px / min(fh, pitch));
+            float fu = fract(u / pitch + seed), fv = fract(up / fh);
+            float m = step(abs(fu - .5), ww * .5) * step(abs(fv - .5), wh * .5);
+            float reveal = 0., sill = 0.;
+            if (kind > 1.5 && kind < 2.5) {
+              m = 1. - step(fv, .14);                                    // 幕墙：楼板处一道窄的实墙
+            } else {
+              // 窗洞是凹进去的：窗顶一条阴影；窗下一道浅色窗台
+              reveal = m * step(.5 + wh * .5 - .07, fv);
+              sill = step(abs(fu - .5), ww * .5 + .03) * step(abs(fv - (.5 - wh * .5) + .015), .015);
+            }
+            if (kind < 1.5 && up < 3.6 && seed > .6) m = step(abs(fu - .5), .44) * step(.12, fv) * step(fv, .82);   // 底层商铺橱窗
+            m *= detail * step(1.2, up) * blank; reveal *= detail * blank; sill *= detail * blank * step(1.2, up);
+            // 白天的窗：玻璃反射天空，比墙暗但不是黑洞；石头楼、砖楼对比都收着
+            vec3 glass = mix(vec3(.10, .12, .14), uSky, .30 + .2 * clamp(up / 120., 0., 1.));
+            float k = kind > 1.5 && kind < 2.5 ? .3 : .7;
+            diffuseColor.rgb = mix(diffuseColor.rgb, glass, m * k);
+            diffuseColor.rgb *= 1. - .25 * reveal;
+            diffuseColor.rgb = mix(diffuseColor.rgb, min(diffuseColor.rgb * 1.25 + .05, vec3(1.)), sill * .7);
+            // 远处看不清窗，但满是窗的墙整体会略暗一点
+            diffuseColor.rgb *= 1. - (1. - detail) * blank * (kind > 1.5 && kind < 2.5 ? .05 : .08);
+            // 砖墙、石墙：每层一道很淡的横向砌缝/腰线
+            if (kind < .5 || kind > 2.5) diffuseColor.rgb *= 1. - .05 * step(fv, .03) * detail;
+            // 墙脚稍暗（贴地的阴影和污渍）
+            ${MAP ? '' : 'diffuseColor.rgb *= mix(.82, 1., clamp(up / 6., 0., 1.));'}
+            // 天黑后亮灯的窗
+            vec2 cellId = vec2(floor(u / pitch + seed), floor(up / fh));
+            // 夜里亮灯的窗：住宅亮得多一点，写字楼少一些（整层整层地亮），石头老建筑几乎不亮；
+            // 灯色有暖黄也有偏白的，亮度不一；离得远的窗户本来就看不清，亮灯也一起淡掉
+            float dens = kind < .5 ? .30 : kind < 1.5 ? .18 : kind < 2.5 ? .22 : .06;
+            float pick = kind > 1.5 && kind < 2.5 ? h21(vec2(cellId.y, seed * 31.)) * .7 + h21(cellId + seed * 17.) * .3 : h21(cellId + seed * 17.);
+            float on = step(pick, uLit * dens);
+            float hr = h21(cellId.yx + seed * 5.);
+            vec3 lampC = mix(vec3(1., .68, .36), vec3(.92, .88, .78), step(.6, hr));
+            float far = 1. - smoothstep(250., 900., dist);
+            winMask = m; winGlow = lampC * on * m * (.35 + .5 * h21(cellId.yx + 3.)) * (.35 + .65 * far);
+          } else if (nrm.y > .4) {
+            // 屋顶：一点斑驳
+            ${MAP ? '' : 'diffuseColor.rgb *= .9 + .2 * h21(floor(vWPos.xz / 3.));'}
+          }
+        }`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += winGlow * 0.55;');
+  };
+  return m;
+}
+
+// 站在楼顶观景层的点（Tate Modern）：脚下这栋楼在镜头 clearR 米内高出眼睛的部分削到眼睛以下，不然看出去全是自己的墙
+let clearR = 0;
+// —— 建筑：OSM 轮廓 + LiDAR 高度 ——
+function buildBuildings(B) {
+  const P = [], C = [], I = [];
+  let info = [0, 0, 0];   // 当前这栋楼：底部高度、类型、随机数（给立面着色器画窗户用）
+  const drop = (x, z) => (x * x + z * z) / (2 * R) * (1 - K);
+  const tri = (a, b, c, col) => { P.push(...a, ...b, ...c); for (let k = 0; k < 3; k++) { C.push(...col); I.push(...info); } };
+  const quad = (a, b, c, d, col) => { tri(a, b, c, col); tri(a, c, d, col); };
+  const rnd = (seed, k = 0) => { const x = Math.sin(seed * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
+  // 伦敦常见的外墙：黄砖、红砖、波特兰石、浅色抹灰、混凝土、玻璃幕墙
+  const PAL = MAP ? {   // 地图风：白灰的楼、米黄的老石头建筑、浅蓝灰的玻璃楼
+    stock: [0.90, 0.89, 0.88], red: [0.88, 0.86, 0.85], portland: [0.90, 0.84, 0.70], render: [0.93, 0.93, 0.93],
+    concrete: [0.86, 0.87, 0.89], glass: [0.80, 0.85, 0.92], darkglass: [0.74, 0.80, 0.88], slate: [0.79, 0.82, 0.88], lead: [0.72, 0.76, 0.84],
+  } : TOY ? {
+    stock: [0.90, 0.78, 0.56], red: [0.80, 0.42, 0.30], portland: [0.96, 0.94, 0.88], render: [0.98, 0.97, 0.94],
+    concrete: [0.84, 0.84, 0.82], glass: [0.52, 0.74, 0.88], darkglass: [0.36, 0.52, 0.66], slate: [0.40, 0.50, 0.64], lead: [0.62, 0.68, 0.74],
+  } : {
+    stock: [0.64, 0.55, 0.40], red: [0.56, 0.31, 0.22], portland: [0.80, 0.77, 0.69], render: [0.86, 0.84, 0.79],
+    concrete: [0.58, 0.58, 0.56], glass: [0.30, 0.37, 0.43], darkglass: [0.19, 0.23, 0.27], slate: [0.27, 0.28, 0.31], lead: [0.46, 0.48, 0.49],
+  };
+  const jitter = (c, seed) => { const v = MAP ? 1 : 0.9 + 0.2 * rnd(seed, 3); return c.map(x => Math.min(1, x * v)); };   // 地图风：同类楼一个颜色，干净
+  // 类型：0 低层排屋，1 中层楼，2 玻璃高楼，3 石头老建筑
+  function style(seed, h, complexRoof) {
+    const r = rnd(seed);
+    if (complexRoof) return [3, jitter(r < 0.6 ? PAL.portland : r < 0.85 ? PAL.stock : PAL.red, seed), jitter(PAL.lead, seed + 1)];
+    if (h < 14) return [0, jitter(r < 0.55 ? PAL.stock : r < 0.85 ? PAL.red : PAL.render, seed), jitter(PAL.slate, seed + 1)];
+    if (h < 45) return [1, jitter(r < 0.3 ? PAL.portland : r < 0.55 ? PAL.render : r < 0.75 ? PAL.stock : r < 0.9 ? PAL.concrete : PAL.glass, seed), jitter(PAL.lead, seed + 1)];
+    return [2, jitter(r < 0.65 ? PAL.glass : r < 0.85 ? PAL.darkglass : PAL.portland, seed), jitter(PAL.concrete, seed + 1)];
+  }
+  // 大本钟单独建模：它所在位置的 LiDAR 阶梯块、OSM 轮廓都不画
+  const MODS = B.models || [];          // 单独建模的地标：维多利亚塔、圣保罗穹顶（削掉 LiDAR），County Hall（只换颜色）
+  const benHit = B.ben ? (x, z) => Math.abs(x - B.ben.x) < B.ben.side / 2 + 10 && Math.abs(z + B.ben.y) < B.ben.side / 2 + 10 : () => false;
+  let n = 0;
+  // 玩具风：平顶楼一圈女儿墙（0.9 米高，顶上一道浅色压顶）
+  const box = (x, z, y, L, W, H, col) => {
+    const a = [x - L / 2, z - W / 2], b = [x + L / 2, z - W / 2], c = [x + L / 2, z + W / 2], d = [x - L / 2, z + W / 2], q4 = [a, b, c, d];
+    for (let i = 0; i < 4; i++) { const p = q4[i], q = q4[(i + 1) % 4]; quad([p[0], y, p[1]], [q[0], y, q[1]], [q[0], y + H, q[1]], [p[0], y + H, p[1]], col); }
+    quad([a[0], y + H, a[1]], [b[0], y + H, b[1]], [c[0], y + H, c[1]], [d[0], y + H, d[1]], col.map(v => Math.min(1, v * 1.08)));
+  };
+  const inPoly = (ring, x, z) => { let ins = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [xi, zi] = ring[i], [xj, zj] = ring[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) ins = !ins; } return ins; };
+  function parapet(ring, y, wall) {
+    const keep = info; info = [info[0], 9, info[2]];
+    const light = wall.map(v => Math.min(1, v * 1.12 + 0.04));
+    let A = 0; for (let i = 0; i < ring.length; i++) { const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length]; A += ax * bz - bx * az; }
+    const sg = A > 0 ? 1 : -1;
+    for (let i = 0; i < ring.length; i++) {
+      const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length];
+      quad([ax, y, az], [bx, y, bz], [bx, y + 0.7, bz], [ax, y + 0.7, az], wall);
+      quad([ax, y + 0.7, az], [bx, y + 0.7, bz], [bx, y + 0.95, bz], [ax, y + 0.95, az], light);
+      // 檐口：墙顶往外挑出 0.45 米的一道线脚
+      const L = Math.hypot(bx - ax, bz - az); if (L < 2.5) continue;
+      const nx = sg * (bz - az) / L * 0.45, nz = -sg * (bx - ax) / L * 0.45, y0 = y - 0.55, y1 = y - 0.15;
+      // 和隔壁楼共用的墙（外面紧贴着别的楼）不做檐口，免得插进隔壁楼里
+      if (B.solidAt) { const mx = (ax + bx) / 2, mz = (az + bz) / 2; if ([1.2, 2.5].some(t => B.solidAt(mx + nx / 0.45 * t, mz + nz / 0.45 * t))) continue; }
+      const A2 = [ax + nx, az + nz], B2 = [bx + nx, bz + nz];
+      quad([ax, y0, az], [bx, y0, bz], [B2[0], y0, B2[1]], [A2[0], y0, A2[1]], wall.map(v => v * 0.8));
+      quad([A2[0], y0, A2[1]], [B2[0], y0, B2[1]], [B2[0], y1, B2[1]], [A2[0], y1, A2[1]], light);
+      quad([ax, y1, az], [bx, y1, bz], [B2[0], y1, B2[1]], [A2[0], y1, A2[1]], light);
+    }
+    // 大平顶上放几个空调机房、楼梯间小盒子
+    // 屋顶上的东西：空调机房 / 楼梯间小盒子、蓝色太阳能板阵列、玻璃天窗；互相不重叠、不出屋顶边
+    const area = Math.abs(A) / 2, sd = info[2];
+    if (area > 60) {
+      const xs = ring.map(p => p[0]), zs = ring.map(p => p[1]);
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+      const used = [];
+      const fits = (px, pz, L, W, m) => [[0, 0], [1, 1], [-1, -1], [1, -1], [-1, 1]].every(([a, b]) => inPoly(ring, px + a * (L / 2 + m), pz + b * (W / 2 + m)))
+        && used.every(([qx, qz, qL, qW]) => Math.abs(px - qx) > (L + qL) / 2 + 0.6 || Math.abs(pz - qz) > (W + qW) / 2 + 0.6);
+      const put = (px, pz, L, W, H, col) => { used.push([px, pz, L, W]); box(px, pz, y, L, W, H, col); };
+      if (area > 200) {
+        const want = Math.min(4, 1 + Math.floor(area / 700));
+        for (let t = 0, got = 0; t < 24 && got < want; t++) {
+          const px = x0 + (x1 - x0) * rnd(sd * 100 + t, 1), pz = z0 + (z1 - z0) * rnd(sd * 100 + t, 2);
+          const L = 2 + 3 * rnd(t, sd), W = 2 + 2.5 * rnd(sd, t);
+          if (!fits(px, pz, L, W, 0.8)) continue;
+          put(px, pz, L, W, 1.2 + 1.2 * rnd(t + 3, sd), [0.80, 0.81, 0.82]); got++;
+        }
+      }
+      // 太阳能板：一半左右的平顶有，一排排对齐
+      if (area > 150 && rnd(sd, 11) < 0.3) {
+        const PL = 1.8, PW = 1.1, gx = 2.2, gz = 1.7, ox = x0 + 1.5 + rnd(sd, 12), oz = z0 + 1.5 + rnd(sd, 13);
+        let k = 0;
+        for (let px = ox; px < x1 - 1 && k < 80; px += gx) for (let pz = oz; pz < z1 - 1 && k < 80; pz += gz)
+          if (fits(px, pz, PL, PW, 0.5)) { used.push([px, pz, PL, PW]); box(px, pz, y + 0.25, PL, PW, 0.12, [0.16, 0.30, 0.56]); box(px, pz, y, 0.3, 0.3, 0.25, [0.6, 0.6, 0.62]); k++; }
+      }
+      // 天窗
+      if (false) for (let t = 0, got = 0; t < 12 && got < 3; t++) {
+        const px = x0 + (x1 - x0) * rnd(sd * 50 + t, 4), pz = z0 + (z1 - z0) * rnd(sd * 50 + t, 5);
+        if (!fits(px, pz, 1.6, 1.6, 0.5)) continue;
+        put(px, pz, 1.6, 1.6, 0.45, [0.55, 0.72, 0.86]); got++;
+      }
+    }
+    info = keep;
+  }
+  // 坡屋顶：屋脊沿 (ux, uz)，过 (cx, cz)；高度 = 脊高 - 坡度 × 离屋脊的距离。
+  // 轮廓在屋脊线处切开，两半各是一个平面；山墙那一面的墙一直画到屋顶线，形成三角形的山墙
+  function pitched(r, y0, P5, dy, wall, roof) {
+    const [eave, ridge, cxd, cyd, ue, un] = P5;
+    const cx = cxd / 10, cz = -cyd / 10, nx = un, nz = ue;            // 屋脊方向 (ue, -un) 的垂线
+    const sd = ([x, z]) => (x - cx) * nx + (z - cz) * nz;
+    let half = 0; for (const p of r) half = Math.max(half, Math.abs(sd(p)));
+    const k = (ridge - eave) / (half || 1);
+    const H = p => Math.max(eave, ridge - k * Math.abs(sd(p))) - dy;
+    // 在穿过屋脊线的边上插点
+    const pts = [];
+    for (let i = 0; i < r.length; i++) {
+      const a = r[i], b = r[(i + 1) % r.length], da = sd(a), db = sd(b);
+      pts.push(a);
+      if ((da > 0) !== (db > 0) && Math.abs(da - db) > 1e-6) { const t = da / (da - db); pts.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); }
+    }
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      quad([a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], H(b), b[1]], [a[0], H(a), a[1]], wall);
+    }
+    // 两片屋面：按屋脊线裁开再三角化
+    for (const sg of [1, -1]) {
+      const half_ = pts.filter(p => sg * sd(p) >= -1e-6);
+      if (half_.length < 3) continue;
+      const v2 = half_.map(([x, z]) => new THREE.Vector2(x, z));
+      for (const f of THREE.ShapeUtils.triangulateShape(v2, []))
+        tri(...f.map(i => [half_[i][0], H(half_[i]), half_[i][1]]), roof);
+    }
+  }
+  const TILE = MAP ? [[0.79, 0.82, 0.88], [0.74, 0.77, 0.84], [0.84, 0.80, 0.76]]
+            : TOY ? [[0.38, 0.50, 0.68], [0.32, 0.42, 0.58], [0.82, 0.44, 0.30]]
+                   : [[0.30, 0.31, 0.34], [0.27, 0.28, 0.31], [0.47, 0.27, 0.21]];       // 石板瓦（多）、深石板、红陶瓦
+  for (const [base, top, ring, holes, P5] of B.simple) {
+    n++;
+    if (B.ben && top > 40 && benHit(ring[0] / 10, -ring[1] / 10)) continue;
+    if (MODS.some(m => m.r && top - base > m.cut && Math.hypot(ring[0] / 10 - m.x, ring[1] / 10 - m.y) < m.r + 6)) continue;
+    const rings = [ring, ...holes].map(r => { const out = []; for (let i = 0; i < r.length; i += 2) out.push([r[i] / 10, -r[i + 1] / 10]); return out; });
+    const [cx, cz] = rings[0][0], dy = drop(cx, cz), y0 = base - dy;
+    let y1 = top - dy;
+    if (clearR && rings[0].some(([x, z]) => Math.hypot(x, z) < clearR)) y1 = Math.max(y0 + 1, Math.min(y1, eye - 1.5));
+    const [kind, wall, roof] = style(n, top - base, false);
+    info = [y0, kind, rnd(n, 7)];
+    if (P5 && rings.length === 1) { pitched(rings[0], y0, P5, dy, wall, jitter(TILE[rnd(n, 9) < 0.7 ? 0 : rnd(n, 9) < 0.85 ? 1 : 2], n)); continue; }
+    for (const r of rings) for (let i = 0; i < r.length; i++) {
+      const [ax, az] = r[i], [bx, bz] = r[(i + 1) % r.length];
+      quad([ax, y0, az], [bx, y0, bz], [bx, y1, bz], [ax, y1, az], wall);
+    }
+    if (TOY && !MAP) parapet(rings[0], y1, wall);
+    const contour = rings[0].map(([x, z]) => new THREE.Vector2(x, z));
+    const hs = rings.slice(1).map(r => r.map(([x, z]) => new THREE.Vector2(x, z)));
+    const all = contour.concat(...hs);
+    for (const f of THREE.ShapeUtils.triangulateShape(contour, hs))
+      tri(...f.map(i => [all[i].x, y1, all[i].y]), roof);
+  }
+  // 复杂屋顶：2 米阶梯体
+  for (const b0 of B.complex) {   // （clearR：见上）
+    n++;
+    // 格子边长 s 米（新数据近处 1 米、远处 2 米；旧数据 2 米），高度单位 u 米（新数据分米）：统一换成米
+    const cell = b0.s || 2, U = b0.u || 1;
+    const b = { ...b0, q: Float32Array.from(b0.q, v => v * U) };
+    const cx_ = c => b.x0 / 10 + (c + 0.5) * cell, cz_ = r => -b.y0 / 10 + (r + 0.5) * cell;
+    if (B.ben) for (let r = 0; r < b.h; r++) for (let c = 0; c < b.w; c++)
+      if (benHit(cx_(c), cz_(r))) b.q[r * b.w + c] = Math.min(b.q[r * b.w + c], 18);   // 周围宫殿屋顶留着，塔那一片削平
+    let cutE = Infinity;
+    for (const m of MODS) if (m.r) for (let r = 0; r < b.h; r++) for (let c = 0; c < b.w; c++)
+      if (Math.hypot(cx_(c) - m.x, -cz_(r) - m.y) < m.r) { b.q[r * b.w + c] = Math.min(b.q[r * b.w + c], m.cut); cutE = Math.min(cutE, m.cut); }
+    const X0 = b.x0 / 10, Z0 = -b.y0 / 10;
+    if (clearR) {
+      // 镜头所在的楼（对 Sky Garden 来说是对街楼顶上空悬挑出去的 20 Fenchurch 上部）会被 LiDAR 记成邻楼的细高柱子：
+      // 镜头附近的格子既不高过眼睛，也不高过这栋楼自己的中位高度太多
+      const pos = Array.from(b.q).filter(v => v > 0).sort((p, q) => p - q), med = pos.length ? pos[pos.length >> 1] : 0;
+      for (let r = 0; r < b.h; r++) for (let c = 0; c < b.w; c++)
+        if (Math.hypot(cx_(c), cz_(r)) < clearR) b.q[r * b.w + c] = Math.min(b.q[r * b.w + c], Math.max(0, eye - 1.5 - b.base), med + 6);
+    }
+    const q = (r, c) => (r < 0 || c < 0 || r >= b.h || c >= b.w) ? 0 : b.q[r * b.w + c];
+    const dy = drop(X0, Z0), Y = v => b.base + v - dy;
+    let hMax = 0; for (const v of b.q) hMax = Math.max(hMax, v);
+    let [kind, wall, roof] = hMax > 60 ? style(n, hMax, false) : style(n, hMax, true);
+    // 大本钟周围 700 米内的石头老建筑（议会大厦、白厅、County Hall）夜里有泛光
+    if (B.ben && hMax < 110 && Math.hypot(X0 + b.w * cell / 2 - B.ben.x, Z0 + b.h * cell / 2 + B.ben.y) < 700) {
+      kind = 4; wall = jitter([0.70, 0.62, 0.47], n); roof = jitter([0.42, 0.43, 0.42], n);     // 议会大厦那种蜂蜜色石头
+    }
+    // County Hall：波特兰石墙 + 陡的红瓦屋顶（高出檐口的格子都算屋顶，侧面也用瓦的颜色）
+    let upWall = wall;
+    const ch = MODS.find(m => m.kind === 'countyhall');
+    if (ch && Math.hypot(X0 + b.w * cell / 2 - ch.x, Z0 + b.h * cell / 2 + ch.y) < 140) { kind = 3; wall = jitter([0.78, 0.74, 0.64], n); roof = jitter([0.52, 0.27, 0.20], n); upWall = roof; }
+    info = [Y(0), kind, rnd(n, 7)];
+    // 主体：OSM 轮廓的直墙画到檐口高度，平顶；只有高出檐口 1 米以上的部分（塔、屋脊、楼顶机房）才用格子叠上去
+    // 大本钟那一片：不要按轮廓包一圈直墙（会把单独建的大本钟整个罩住）
+    const onBen = B.ben && b.ring && (() => { for (let i = 0; i < b.ring.length; i += 2) if (benHit(b.ring[i] / 10, -b.ring[i + 1] / 10)) return true; return false; })();
+    // 外墙（按 OSM 轮廓画的直墙）的高度：取轮廓内侧一圈格子（临街立面的女儿墙）的 30 分位。
+    // 以前用全楼 20 分位，大楼的内院、院子里的树会把它拉低到四五米，整栋楼就只剩一格一格拼出来的锯齿边
+    const facadeH = (() => {
+      const band = [], all = [];
+      for (let r = 0; r < b.h; r++) for (let c = 0; c < b.w; c++) {
+        const v = q(r, c); if (!v) continue; all.push(v);
+        let edge = false;
+        for (let dr = -2; dr <= 2 && !edge; dr++) for (let dc = -2; dc <= 2; dc++) if (!q(r + dr, c + dc)) { edge = true; break; }
+        if (edge) band.push(v);
+      }
+      if (band.length < 8) return b.eave;
+      band.sort((p, q2) => p - q2); all.sort((p, q2) => p - q2);
+      return Math.max(b.eave, Math.min(band[Math.floor(band.length * 0.3)], all[all.length >> 1]));
+    })();
+    // 和大本钟连着的宫殿：照样按轮廓画外墙，只是不超过大本钟脚下削平的 18 米，塔身从屋顶上冒出来
+    const E = b.ring ? Math.min(facadeH, cutE, onBen ? 18 : Infinity) : 0;
+    if (b.ring && E > 0) {
+      const rings = [b.ring, ...b.holes].map(r => { const out = []; for (let i = 0; i < r.length; i += 2) out.push([r[i] / 10, -r[i + 1] / 10]); return out; });
+      for (const r of rings) for (let i = 0; i < r.length; i++) {
+        const [ax, az] = r[i], [bx, bz] = r[(i + 1) % r.length];
+        // 宫殿的 OSM 轮廓把大本钟包在里面：贴着钟楼四面（3 米内）的那几段墙不画，钟楼从地面直接立起来
+        if (onBen) { const nearBen = (x, z) => Math.abs(x - B.ben.x) < B.ben.side / 2 + 3 && Math.abs(z + B.ben.y) < B.ben.side / 2 + 3;
+          if (nearBen((ax + bx) / 2, (az + bz) / 2) || (nearBen(ax, az) && nearBen(bx, bz))) continue; }
+        quad([ax, Y(0), az], [bx, Y(0), bz], [bx, Y(E), bz], [ax, Y(E), az], wall);
+      }
+      const contour = rings[0].map(([x, z]) => new THREE.Vector2(x, z)), hs = rings.slice(1).map(r => r.map(([x, z]) => new THREE.Vector2(x, z)));
+      const all = contour.concat(...hs);
+      const inBen = onBen ? (x, z) => Math.abs(x - B.ben.x) < B.ben.side / 2 + 3.5 && Math.abs(z + B.ben.y) < B.ben.side / 2 + 3.5 : () => false;
+      for (const f of THREE.ShapeUtils.triangulateShape(contour, hs)) {
+        const p3 = f.map(i => all[i]);
+        if (onBen && inBen((p3[0].x + p3[1].x + p3[2].x) / 3, (p3[0].y + p3[1].y + p3[2].y) / 3)) continue;   // 钟楼脚下那块屋面不要
+        tri(...p3.map(v => [v.x, Y(E), v.y]), roof);
+      }
+      if (TOY && !MAP) parapet(rings[0], Y(E), wall);
+      for (let i = 0; i < b.q.length; i++) if (b.q[i] <= E + (TOY ? 3 : 1)) b.q[i] = 0;
+      // 玩具风：檐口以上的凸起（机房、屋脊、塔楼）不画窗户，墙面用屋顶的颜色，读起来是"屋顶上的东西"而不是一层楼
+      if (TOY) { upWall = roof; info = [info[0], 9, info[2]]; }
+    }
+    // 檐口以上的部分（塔、屋脊、机房）：每格的四个角各自取"和它高度相差不到 T 米的相邻格"的平均——
+    // 坡屋顶、穹顶这种缓慢变化的地方连成光滑斜面；真正的高差（塔身、山墙、退台）保持竖直的墙，不会被抹成一坨
+    // 先去噪：LiDAR 在平屋顶上有几十厘米的起伏，看着像碎石。每格换成周围 5×5 里和它相差不到 0.9 米的格子的平均（两遍），
+    // 平的地方变平，真正的高差（> 0.9 米）和坡面的走向不受影响
+    if (cell === 1) for (let pass = 0; pass < 2; pass++) {
+      const src = Float32Array.from(b.q);
+      for (let r = 0; r < b.h; r++) for (let c = 0; c < b.w; c++) {
+        const v = src[r * b.w + c]; if (!v) continue;
+        let s = 0, k = 0;
+        for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) {
+          const rr = r + dr, cc = c + dc; if (rr < 0 || cc < 0 || rr >= b.h || cc >= b.w) continue;
+          const w = src[rr * b.w + cc]; if (w > 0 && Math.abs(w - v) < 0.9) { s += w; k++; }
+        }
+        b.q[r * b.w + c] = s / k;
+      }
+    }
+    const T = 2.2, nb = (r, c) => q(r, c);
+    const cornerH = (r, c, cr, cc, v) => {   // 格子 (r,c) 在角 (cr,cc) 处的高度
+      let s = 0, k = 0;
+      for (const [rr, c2] of [[cr - 1, cc - 1], [cr - 1, cc], [cr, cc - 1], [cr, cc]]) {
+        const w = nb(rr, c2); if (w > 0 && Math.abs(w - v) < T) { s += w; k++; }
+      }
+      return k ? s / k : v;
+    };
+    const lo = Y(E), cellC = new Float32Array(b.w * b.h * 4);
+    for (let r = 0; r < b.h; r++) for (let c = 0; c < b.w; c++) {
+      const v = q(r, c); if (!v) continue;
+      const o = (r * b.w + c) * 4;
+      cellC[o] = cornerH(r, c, r, c, v); cellC[o + 1] = cornerH(r, c, r, c + 1, v);
+      cellC[o + 2] = cornerH(r, c, r + 1, c + 1, v); cellC[o + 3] = cornerH(r, c, r + 1, c, v);
+    }
+    const chA = (r, c, k) => (r < 0 || c < 0 || r >= b.h || c >= b.w || !q(r, c)) ? null : cellC[(r * b.w + c) * 4 + k];
+    const face = (a, bb, cc) => {
+      const ux = bb[0] - a[0], uy = bb[1] - a[1], uz = bb[2] - a[2], vx = cc[0] - a[0], vy = cc[1] - a[1], vz = cc[2] - a[2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const keep = info; info = [info[0], 9, info[2]];   // 屋面、尖顶、穹顶上不画窗
+      tri(a, bb, cc, Math.abs(ny) / (Math.hypot(nx, ny, nz) || 1) < 0.45 ? upWall : roof);
+      info = keep;
+    };
+    // 两格之间（或格子和外面之间）的竖墙：上沿是这一格的边，下沿是邻格的边（没有邻格就到檐口）
+    const wallSeg = (x1, z1, x2, z2, t1, t2, b1, b2) => {
+      if (t1 - b1 < 0.05 && t2 - b2 < 0.05) return;
+      quad([x1, Y(Math.min(b1, t1)), z1], [x2, Y(Math.min(b2, t2)), z2], [x2, Y(t2), z2], [x1, Y(t1), z1], upWall);
+    };
+    for (let r = 0; r < b.h; r++) for (let c = 0; c < b.w; c++) {
+      const v = q(r, c); if (!v) continue;
+      const o = (r * b.w + c) * 4, h0 = cellC[o], h1 = cellC[o + 1], h2 = cellC[o + 2], h3 = cellC[o + 3];
+      const xa = X0 + c * cell, xb = xa + cell, za = Z0 + r * cell, zb = za + cell;
+      const p0 = [xa, Y(h0), za], p1 = [xb, Y(h1), za], p2 = [xb, Y(h2), zb], p3 = [xa, Y(h3), zb];
+      if (Math.abs(h0 - h2) <= Math.abs(h1 - h3)) { face(p0, p3, p2); face(p0, p2, p1); } else { face(p0, p3, p1); face(p1, p3, p2); }
+      // 四条边：比邻格高的部分补竖墙（邻格更高的那边由邻格自己补）
+      const E0 = E;
+      const edge = (nr, nc, ka, kb, nka, nkb, x1, z1, x2, z2, ta, tb) => {
+        const na = chA(nr, nc, nka), nbv = chA(nr, nc, nkb);
+        const ba = na == null ? E0 : na, bbv = nbv == null ? E0 : nbv;
+        if (ta > ba + 0.05 || tb > bbv + 0.05) wallSeg(x1, z1, x2, z2, ta, tb, Math.min(ba, ta), Math.min(bbv, tb));
+      };
+      edge(r - 1, c, 0, 1, 3, 2, xa, za, xb, za, h0, h1);   // 北边：邻格的南边角是 3、2
+      edge(r + 1, c, 3, 2, 0, 1, xa, zb, xb, zb, h3, h2);   // 南边
+      edge(r, c - 1, 0, 3, 1, 2, xa, za, xa, zb, h0, h3);   // 西边
+      edge(r, c + 1, 1, 2, 0, 3, xb, za, xb, zb, h1, h2);   // 东边
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+  g.setAttribute('binfo', new THREE.Float32BufferAttribute(I, 3));
+  g.computeVertexNormals();
+  const mesh = new THREE.Mesh(g, facadeMaterial());
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  const group = new THREE.Group();
+  group.add(mesh);
+  if (B.eye) group.add(londonEye(B.eye));
+  if (B.ben) group.add(bigBen(B.ben));
+  for (const m of MODS) if (m.kind === 'victoria') group.add(victoriaTower(m)); else if (m.kind === 'pauls') group.add(paulsDome(m));
+  return group;
+}
+
+// —— 桥：OSM 桥体轮廓 + LiDAR 桥面高度（bridges.py）——
+// 桥面（沥青）、两侧桥身（石材，厚 2.2 米）、栏杆、桥墩（带分水尖）、路灯（天黑后亮）
+const lampHeadMat = new THREE.MeshBasicMaterial({ color: 0x3a3632 });
+const lampGlassMat = new THREE.MeshBasicMaterial({ color: 0x55585a });
+const lampIronMat = new THREE.MeshLambertMaterial({ color: 0x1f2326 });
+// 路灯的光晕：照片里每盏灯都是一团亮白偏暖的光，带一点星芒
+const lampHaloMat = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,250,235,1)'); g.addColorStop(0.15, 'rgba(255,228,170,.85)'); g.addColorStop(0.45, 'rgba(255,190,110,.22)'); g.addColorStop(1, 'rgba(255,170,90,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  x.globalCompositeOperation = 'lighter'; x.strokeStyle = 'rgba(255,235,200,.35)'; x.lineWidth = 1.5;
+  x.beginPath(); x.moveTo(4, 32); x.lineTo(60, 32); x.moveTo(32, 4); x.lineTo(32, 60); x.stroke();
+  return new THREE.PointsMaterial({ size: 2.6, map: new THREE.CanvasTexture(c), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
+})();
+// 维多利亚铸铁路灯（Poly Pizza 下载的模型，CC-BY）：拆成 铁 / 灯罩 / 灯泡 三块，按实物 6 米高缩放
+let lampParts = null;
+const lampReady = new GLTFLoader().loadAsync('models/lamp.glb').then(gl => {
+  const parts = {};
+  gl.scene.updateMatrixWorld(true);
+  gl.scene.traverse(o => { if (o.isMesh) { const g = o.geometry.clone(); g.applyMatrix4(o.matrixWorld); g.scale(6 / 19.76, 6 / 19.76, 6 / 19.76); parts[o.material.name] = g; } });
+  lampParts = { iron: parts.lambert3SG, glass: parts.lambert2SG, bulb: parts.lambert4SG };
+  // 侧灯：只要灯头（灯罩 + 灯泡 + 灯头上面的铁件）
+  lampParts.headY = 16.2 * 6 / 19.76;
+  // 只留灯头那一截的铁件（灯罩上的盖子和下面的托），给侧灯用
+  const src = lampParts.iron.index ? lampParts.iron.toNonIndexed() : lampParts.iron, pos = src.attributes.position.array, keep = [];
+  const y0 = 15.7 * 6 / 19.76;
+  for (let i = 0; i < pos.length; i += 9) if (pos[i + 1] > y0 && pos[i + 4] > y0 && pos[i + 7] > y0) keep.push(...pos.slice(i, i + 9));
+  const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(keep, 3)); hg.computeVertexNormals();
+  lampParts.ironHead = hg;
+}).catch(() => { lampParts = null; });
+function buildBridges(list) {
+  const group = new THREE.Group();
+  const drop = (x, z) => (x * x + z * z) / (2 * R) * (1 - K);
+  const P = [], C = [];
+  const tri = (a, b, c, col) => { P.push(...a, ...b, ...c); C.push(...col, ...col, ...col); };
+  const quad = (a, b, c, d, col) => { tri(a, b, c, col); tri(a, c, d, col); };
+  const [ASPH, PAVE, STONE, STONE_D, PARA] = MAP
+    ? [[0.80, 0.84, 0.90], [0.93, 0.93, 0.93], [0.90, 0.90, 0.90], [0.82, 0.82, 0.83], [0.95, 0.95, 0.95]]
+    : TOY
+    ? [[0.27, 0.28, 0.31], [0.86, 0.85, 0.82], [0.92, 0.89, 0.82], [0.80, 0.77, 0.70], [0.96, 0.94, 0.89]]
+    : [[0.30, 0.30, 0.31], [0.50, 0.49, 0.46], [0.66, 0.63, 0.57], [0.50, 0.48, 0.44], [0.74, 0.71, 0.65]];
+  const THICK = 2.2, PH = 1.1, PT = 0.4;
+  const lamps = [];
+  // 几座有名的桥的颜色：Westminster 绿（下议院的绿）、Lambeth 红（上议院的红）、铁路桥深灰钢、Golden Jubilee 白
+  const LOOK = {
+    'Westminster Bridge': { face: [0.19, 0.38, 0.29], para: [0.21, 0.40, 0.31], pier: 0x8f8a7e },
+    'Lambeth Bridge': { face: [0.52, 0.17, 0.14], para: [0.55, 0.19, 0.16], pier: 0x8f8a7e },
+    'Hungerford Bridge': { face: [0.30, 0.31, 0.32], para: [0.36, 0.37, 0.38], pier: 0x77736b },
+    'Golden Jubilee Bridge': { face: [0.84, 0.84, 0.82], para: [0.86, 0.86, 0.85], pier: 0xb9b6ae, tower: [0.90, 0.90, 0.89], cable: [0.80, 0.80, 0.80] },
+    'Blackfriars Bridge': { face: [0.55, 0.16, 0.14], para: [0.70, 0.62, 0.36], pier: 0x8f8a7e },
+    'Blackfriars Railway Bridge': { face: [0.36, 0.20, 0.18], para: [0.40, 0.24, 0.20], pier: 0x8f8a7e },
+    'Southwark Bridge': { face: [0.24, 0.42, 0.34], para: [0.70, 0.62, 0.36], pier: 0x8f8a7e },
+    'Tower Bridge': { face: [0.33, 0.52, 0.66], para: [0.86, 0.86, 0.85], pier: 0x9c968a },
+    // Albert Bridge：粉色和浅蓝绿的维多利亚铸铁悬索桥；Chelsea 红白；Hammersmith 绿配金
+    'Albert Bridge': { face: [0.45, 0.62, 0.60], para: [0.86, 0.78, 0.74], pier: 0x5d6466, tower: [0.88, 0.79, 0.74], cable: [0.86, 0.77, 0.72] },
+    'Chelsea Bridge': { face: [0.86, 0.86, 0.84], para: [0.86, 0.86, 0.84], pier: 0x8f8a7e, tower: [0.62, 0.18, 0.16], cable: [0.62, 0.18, 0.16] },
+    'Hammersmith Bridge': { face: [0.30, 0.45, 0.33], para: [0.30, 0.45, 0.33], pier: 0x8f8a7e, tower: [0.30, 0.45, 0.33], cable: [0.30, 0.45, 0.33] },
+    'Millennium Bridge': { face: [0.70, 0.72, 0.74], para: [0.74, 0.76, 0.78], pier: 0x9a9da0, cable: [0.60, 0.62, 0.64] },
+  };
+  // 桥的结构：stone 石拱（默认）· iron 铁/钢拱，拱和桥面之间是镂空的立柱 · truss 铁路钢桁架 ·
+  // cablestay 斜拉（Golden Jubilee 的白色斜塔）· suspension 悬索（塔 + 主缆 + 吊杆）· millennium 千禧桥（低垂的缆 + Y 形支架）
+  // open：镂空栏杆（一根根小柱子），否则是实心石栏
+  const KIND = {
+    'Westminster Bridge': { kind: 'stone', open: true }, 'Richmond Bridge': { kind: 'stone', open: true },
+    'Lambeth Bridge': { kind: 'iron', open: true }, 'Blackfriars Bridge': { kind: 'iron', open: true },
+    'Southwark Bridge': { kind: 'iron', open: true }, 'Vauxhall Bridge': { kind: 'iron', open: true },
+    'Blackfriars Railway Bridge': { kind: 'iron' },
+    'Hungerford Bridge': { kind: 'truss' },
+    'Golden Jubilee Bridge': { kind: 'cablestay' },
+    'Albert Bridge': { kind: 'suspension', ht: 13, stays: true }, 'Chelsea Bridge': { kind: 'suspension', ht: 17 },
+    'Hammersmith Bridge': { kind: 'suspension', ht: 14 },
+    'Millennium Bridge': { kind: 'millennium' },
+  };
+  // 定向长方体：中心 (cx, cz)，高 y0..y1，沿 (ax, az) 方向半长 ha，横向半宽 hb
+  const obox = (cx, cz, y0, y1, ax, az, ha, hb, col) => {
+    const bx = -az, bz = ax;
+    const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([s, t]) => [cx + ax * ha * s + bx * hb * t, cz + az * ha * s + bz * hb * t]);
+    const lo = c.map(([x, z]) => [x, y0, z]), hi = c.map(([x, z]) => [x, y1, z]);
+    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; quad(lo[i], lo[j], hi[j], hi[i], col); }
+    quad(hi[0], hi[1], hi[2], hi[3], col);
+  };
+  // 任意方向的杆：p → q，截面 w（水平）× h
+  const beam = (p, q, w, h, col) => {
+    let dx = q[0] - p[0], dy = q[1] - p[1], dz = q[2] - p[2];
+    const L = Math.hypot(dx, dy, dz) || 1; dx /= L; dy /= L; dz /= L;
+    let sx = -dz, sz = dx, sl = Math.hypot(sx, sz);
+    if (sl < 1e-3) { sx = 1; sz = 0; sl = 1; }
+    sx /= sl; sz /= sl;
+    const ux = dy * sz, uy = dz * sx - dx * sz, uz = -dy * sx;
+    const off = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([s, t]) => [sx * w / 2 * s + ux * h / 2 * t, uy * h / 2 * t, sz * w / 2 * s + uz * h / 2 * t]);
+    const A = off.map(o => [p[0] + o[0], p[1] + o[1], p[2] + o[2]]), B = off.map(o => [q[0] + o[0], q[1] + o[1], q[2] + o[2]]);
+    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; quad(A[i], A[j], B[j], B[i], col); }
+  };
+  // 沿一段边 a→c 的一道"墙"：离外边 ofs 米、厚 th、高 h0..h1（相对桥面），画外、内、顶三面
+  const wallAlong = (a, c, nx, nz, ofs, th, h0, h1, col) => {
+    const o0x = -nx * ofs, o0z = -nz * ofs, o1x = -nx * (ofs + th), o1z = -nz * (ofs + th);
+    const A0 = [a.x + o0x, a.y + h0, a.z + o0z], C0 = [c.x + o0x, c.y + h0, c.z + o0z], A1 = [a.x + o0x, a.y + h1, a.z + o0z], C1 = [c.x + o0x, c.y + h1, c.z + o0z];
+    const B0 = [a.x + o1x, a.y + h0, a.z + o1z], D0 = [c.x + o1x, c.y + h0, c.z + o1z], B1 = [a.x + o1x, a.y + h1, a.z + o1z], D1 = [c.x + o1x, c.y + h1, c.z + o1z];
+    quad(A0, C0, C1, A1, col); quad(D0, B0, B1, D1, col); quad(A1, C1, D1, B1, col);
+  };
+  const shapeOf = (W, Dp, tip) => new THREE.Shape([[-W - tip, 0], [-W, -Dp], [W, -Dp], [W + tip, 0], [W, Dp], [-W, Dp]].map(([u, v]) => new THREE.Vector2(u, v)));
+  const hung = list.find(b => b.name === 'Hungerford Bridge'), extrasDone = new Set();
+  for (const b of list) {
+    const look = LOOK[b.name] || {}, KD = KIND[b.name] || {}, kind = KD.kind || 'stone';
+    const FACE = look.face || STONE, PAR = look.para || PARA, TOW = look.tower || FACE, CAB = look.cable || PAR;
+    const TH = { stone: THICK, iron: THICK, truss: 1.6, cablestay: 1.0, suspension: 1.4, millennium: 0.9 }[kind];
+    const arched = kind === 'stone' || kind === 'iron';
+    const pierMat = look.pier ? new THREE.MeshLambertMaterial({ color: look.pier }) : bridgeStoneMat;
+    // 桥拱：沿桥的主轴，两个支点之间画半椭圆拱
+    const [axX, axY, ux, uy] = b.axis || [0, 0, 1, 0], sup = b.sup || [];
+    const spring = b.w + 0.4;
+    const archBottom = (x, z, top) => {
+      if (!arched || sup.length < 2) return top - TH;
+      const st = (x - axX) * ux + (-z - axY) * uy;
+      if (st <= sup[0] || st >= sup[sup.length - 1]) return top - TH;
+      let k = 0; while (k < sup.length - 2 && st > sup[k + 1]) k++;
+      const u = (st - sup[k]) / (sup[k + 1] - sup[k]);
+      const crown = top - 1.2;                      // 拱顶只留 1.2 米厚
+      if (crown - spring < 2) return top - TH;
+      return Math.min(top - 1.2, spring + (crown - spring) * Math.sqrt(Math.max(0, 1 - (2 * u - 1) ** 2)));
+    };
+    const pts = b.ring.map(([x, y, h, o]) => ({ x, z: -y, y: h - drop(x, -y), o }));
+    const N = pts.length;
+    let area = 0;
+    for (let i = 0; i < N; i++) { const a = pts[i], c = pts[(i + 1) % N]; area += a.x * c.z - c.x * a.z; }
+    const sgn = area > 0 ? -1 : 1;
+    // 桥自己的坐标：st 沿桥、lt 横向（东北坐标里的 side = (-uy, ux)）
+    const ST = (x, z) => (x - axX) * ux + (-z - axY) * uy, LT = (x, z) => -(x - axX) * uy + (-z - axY) * ux;
+    const toW = (st, lt) => [axX + ux * st - uy * lt, -(axY + uy * st + ux * lt)];
+    let SL = pts.map(p => [ST(p.x, p.z), LT(p.x, p.z), p.y]);
+    let pierXY = b.piers;
+    if (kind === 'millennium') {
+      // OSM 里千禧桥是两块重叠的轮廓：缆和支架按两块合起来的整座桥画一次
+      if (extrasDone.has(b.name)) SL = null;
+      else {
+        extrasDone.add(b.name);
+        const same = list.filter(o => o.name === b.name);
+        SL = same.flatMap(o => o.ring.map(([x, y, h]) => [ST(x, -y), LT(x, -y), h - drop(x, -y)]));
+        pierXY = [];
+        for (const o of same) for (const pr of o.piers) if (!pierXY.some(q => Math.hypot(q[0] - pr[0], q[1] - pr[1]) < 10)) pierXY.push(pr);
+      }
+    }
+    const stMin = SL ? Math.min(...SL.map(s => s[0])) : 0, stMax = SL ? Math.max(...SL.map(s => s[0])) : 0;
+    const edgeAt = (st, sg) => {                    // 某个 st 处 sg 那一侧的桥边：横向位置和桥面高度
+      let best = null, y = 0;
+      for (const [s, l, yy] of SL) if (Math.abs(s - st) < 5 && (best === null || l * sg > best)) { best = l * sg; y = yy; }
+      return best === null ? null : { lt: best * sg, y };
+    };
+    const latX = -uy, latZ = -ux;                   // 横向在场景里的方向（lt 增大）
+    const alX = ux, alZ = -uy;                      // 沿桥方向
+    // 桥面和桥底
+    const v2 = pts.map(p => new THREE.Vector2(p.x, p.z));
+    for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(v2, [])) {
+      let a = pts[i], c = pts[j], d = pts[k];
+      if ((c.z - a.z) * (d.x - a.x) - (c.x - a.x) * (d.z - a.z) < 0) [c, d] = [d, c];
+      tri([a.x, a.y, a.z], [c.x, c.y, c.z], [d.x, d.y, d.z], ASPH);
+      tri([d.x, d.y - TH, d.z], [c.x, c.y - TH, c.z], [a.x, a.y - TH, a.z], STONE_D);
+    }
+    const near = Math.hypot(pts[0].x, pts[0].z) < 900;
+    let acc = 0;
+    for (let i = 0; i < N; i++) {
+      const a = pts[i], c = pts[(i + 1) % N];
+      if (!a.o) continue;
+      const dx = c.x - a.x, dz = c.z - a.z, L = Math.hypot(dx, dz) || 1;
+      const nx = -dz / L * sgn, nz = dx / L * sgn;               // 向外
+      const tx = dx / L, tz = dz / L;
+      const close = Math.hypot((a.x + c.x) / 2, (a.z + c.z) / 2) < 450;
+      // 桥身侧面
+      const nsub = Math.max(1, Math.ceil(L / 1.5));
+      for (let k = 0; k < nsub; k++) {
+        const t0 = k / nsub, t1 = (k + 1) / nsub;
+        const x0 = a.x + dx * t0, z0 = a.z + dz * t0, y0 = a.y + (c.y - a.y) * t0;
+        const x1 = a.x + dx * t1, z1 = a.z + dz * t1, y1 = a.y + (c.y - a.y) * t1;
+        const b0 = archBottom(x0, z0, y0), b1 = archBottom(x1, z1, y1);
+        const inArch = arched && sup.length >= 2 && b0 < y0 - TH - 0.3 && b1 < y1 - TH - 0.3;
+        if (kind === 'iron' && inArch && close) {
+          // 铁拱：拱肋 + 桥面边梁，中间是一根根立柱，看得穿
+          const f0 = y0 - 1.1, f1 = y1 - 1.1, r0 = Math.min(b0 + 1.1, f0), r1 = Math.min(b1 + 1.1, f1);
+          quad([x0, f0, z0], [x1, f1, z1], [x1, y1, z1], [x0, y0, z0], FACE);
+          quad([x0, b0, z0], [x1, b1, z1], [x1, r1, z1], [x0, r0, z0], FACE);
+          if (k % 2 === 0 && f0 - r0 > 0.4) obox(x0 - nx * 0.2, z0 - nz * 0.2, r0, f0, tx, tz, 0.16, 0.2, FACE);
+        } else {
+          quad([x0, b0, z0], [x1, b1, z1], [x1, y1, z1], [x0, y0, z0], FACE);
+        }
+        if (inArch) {
+          // 拱腹往里画 3 米，看得出拱的厚度；拱外沿一圈略凸出的拱石（0.8 米宽）
+          const ix3 = -nx * 3, iz3 = -nz * 3;
+          quad([x0, b0, z0], [x0 + ix3, b0, z0 + iz3], [x1 + ix3, b1, z1 + iz3], [x1, b1, z1], STONE_D);
+          const o = 0.14, h0 = Math.min(0.8, y0 - b0), h1 = Math.min(0.8, y1 - b1);
+          const RING = kind === 'iron' ? FACE : PAR;
+          quad([x0 + nx * o, b0, z0 + nz * o], [x1 + nx * o, b1, z1 + nz * o], [x1 + nx * o, b1 + h1, z1 + nz * o], [x0 + nx * o, b0 + h0, z0 + nz * o], RING);
+          quad([x0, b0, z0], [x1, b1, z1], [x1 + nx * o, b1, z1 + nz * o], [x0 + nx * o, b0, z0 + nz * o], STONE_D);
+        }
+      }
+      // 桥面下沿的檐口：外挑 0.3 米，一道阴影线
+      if (arched) {
+        const o = 0.3, hc = 0.45;
+        const A = [a.x + nx * o, a.y, a.z + nz * o], Cc = [c.x + nx * o, c.y, c.z + nz * o];
+        const Al = [A[0], a.y - hc, A[2]], Cl = [Cc[0], c.y - hc, Cc[2]];
+        quad(Al, Cl, Cc, A, PAR);
+        quad([a.x, a.y - hc, a.z], [c.x, c.y - hc, c.z], Cl, Al, STONE_D);
+        quad(A, Cc, [c.x, c.y, c.z], [a.x, a.y, a.z], PAR);
+      }
+      // 栏杆
+      if (kind === 'truss') {
+        // 钢桁架：上下弦 + 交叉斜杆（每段两格），离外边 0.3 米
+        const HT = 4.2, o = 0.3, P_ = (t, h) => [a.x + dx * t - nx * o, a.y + (c.y - a.y) * t + h, a.z + dz * t - nz * o];
+        beam(P_(0, HT), P_(1, HT), 0.45, 0.5, FACE);
+        beam(P_(0, 0.2), P_(1, 0.2), 0.45, 0.5, FACE);
+        for (const [t0, t1] of [[0, 0.5], [0.5, 1]]) {
+          beam(P_(t0, 0.2), P_(t1, HT), 0.3, 0.3, FACE);
+          beam(P_(t0, HT), P_(t1, 0.2), 0.3, 0.3, FACE);
+          beam(P_(t0, 0.2), P_(t0, HT), 0.3, 0.35, FACE);
+        }
+      } else if (kind === 'cablestay' || kind === 'suspension' || kind === 'millennium') {
+        // 钢栏杆：立柱每 1.5 米 + 扶手 + 两道横杆
+        const o = 0.12, P_ = (t, h) => [a.x + dx * t - nx * o, a.y + (c.y - a.y) * t + h, a.z + dz * t - nz * o];
+        beam(P_(0, 1.15), P_(1, 1.15), 0.12, 0.1, PAR);
+        if (close) {
+          beam(P_(0, 0.6), P_(1, 0.6), 0.05, 0.05, PAR);
+          beam(P_(0, 0.12), P_(1, 0.12), 0.05, 0.05, PAR);
+          const n = Math.max(1, Math.round(L / 1.5));
+          for (let k = 0; k < n; k++) { const p = P_(k / n, 0); obox(p[0], p[2], p[1], p[1] + 1.15, tx, tz, 0.04, 0.04, PAR); }
+        }
+      } else if (KD.open && close) {
+        // 镂空石栏：底座 + 压顶 + 一根根小柱子，每段起头一个方墩
+        wallAlong(a, c, nx, nz, 0, PT, 0, 0.25, PAR);
+        wallAlong(a, c, nx, nz, -0.05, PT + 0.1, PH - 0.2, PH, PAR);
+        const n = Math.max(1, Math.floor(L / 0.42));
+        for (let k = 1; k < n; k++) {
+          const t = k / n, x = a.x + dx * t - nx * PT / 2, z = a.z + dz * t - nz * PT / 2, y = a.y + (c.y - a.y) * t;
+          obox(x, z, y + 0.25, y + PH - 0.2, tx, tz, 0.07, 0.08, PAR);
+        }
+        obox(a.x - nx * PT / 2, a.z - nz * PT / 2, a.y, a.y + PH + 0.08, tx, tz, 0.3, PT / 2 + 0.04, PAR);
+      } else {
+        wallAlong(a, c, nx, nz, 0, PT, 0, PH, PAR);
+      }
+      if (kind === 'truss') continue;                // 铁路桥：没有人行道和路灯
+      // 人行道：栏杆内侧 3.5 米，高出路面 15 厘米，带路缘
+      const W = 3.5, kx = -nx * W, kz = -nz * W, up = 0.15, ix = -nx * PT, iz = -nz * PT;
+      const P0 = [a.x, a.y + up, a.z], P1 = [c.x, c.y + up, c.z], P2 = [c.x + kx, c.y + up, c.z + kz], P3 = [a.x + kx, a.y + up, a.z + kz];
+      quad(P0, P3, P2, P1, PAVE);
+      quad([a.x + kx, a.y, a.z + kz], [c.x + kx, c.y, c.z + kz], P2, P3, STONE_D);
+      // 路灯：每 28 米一盏，近处的桥才画（Golden Jubilee、千禧桥是现代灯，不放维多利亚路灯）
+      if (near && kind !== 'cablestay' && kind !== 'millennium') for (acc += L; acc >= 28; acc -= 28) {
+        if (Math.hypot(a.x, a.z) > 320) continue;           // 远处的路灯看不清，省掉
+        const t = 1 - (acc - 28) / L - 1e-3, t2 = Math.max(0, Math.min(1, t));
+        lamps.push([a.x + dx * t2 + ix * 2, a.y + (c.y - a.y) * t2 + 0.15, a.z + dz * t2 + iz * 2, Math.atan2(dx, dz), b.name === 'Westminster Bridge']);
+      }
+    }
+    const pierSt = pierXY.map(([px, py]) => ST(px, -py)).sort((p, q) => p - q);
+    // 石桥、铁拱桥：每个桥墩上方，桥身外面一根凸出的壁柱，一直到栏杆顶
+    if (arched) for (const [px, py] of b.piers) {
+      const st = ST(px, -py);
+      for (const sg of [-1, 1]) {
+        const e = edgeAt(st, sg); if (!e) continue;
+        const [x, z] = toW(st, e.lt + sg * 0.2);
+        obox(x, z, Math.min(e.y - TH, spring + 2.5 - drop(x, z)), e.y + PH + 0.15, alX, alZ, 2.2, 0.45, PAR);
+      }
+    }
+    // 悬索桥：桥墩上立塔，两侧各一条主缆（塔顶之间下垂到桥面），吊杆每 3 米一根
+    if (kind === 'suspension' && pierSt.length) {
+      const HT = KD.ht || 14;
+      for (const sg of [-1, 1]) {
+        const anchors = [[stMin + 2, 0.8, false], ...pierSt.map(s => [s, HT, true]), [stMax - 2, 0.8, false]];
+        for (const [st] of anchors.filter(a => a[2])) {
+          const e = edgeAt(st, sg); if (!e) continue;
+          const [x, z] = toW(st, e.lt + sg * 0.7);
+          obox(x, z, e.y - TH, e.y + HT, alX, alZ, 1.1, 0.55, TOW);
+          obox(x, z, e.y + HT, e.y + HT + 0.7, alX, alZ, 1.4, 0.75, TOW);
+          obox(x, z, e.y + HT + 0.7, e.y + HT + 2.4, alX, alZ, 0.25, 0.25, TOW);
+          if (KD.stays) {                            // Albert Bridge：塔顶放射状的斜拉索
+            const span = (stMax - stMin) / (pierSt.length + 1);
+            for (const dir of [-1, 1]) for (let j = 1; j <= 6; j++) {
+              const s2 = st + dir * j * span * 0.075; if (s2 < stMin || s2 > stMax) continue;
+              const e2 = edgeAt(s2, sg); if (!e2) continue;
+              const [x2, z2] = toW(s2, e2.lt + sg * 0.7);
+              beam([x, e.y + HT - 1 - j * 0.3, z], [x2, e2.y + 0.4, z2], 0.08, 0.08, CAB);
+            }
+          }
+        }
+        for (let k = 0; k + 1 < anchors.length; k++) {
+          const [sA, hA, tA] = anchors[k], [sB, hB, tB] = anchors[k + 1];
+          const sag = tA && tB ? (hA - 1.0) : 0.25 * Math.abs(hB - hA);
+          const n = Math.max(2, Math.ceil(Math.abs(sB - sA) / 3));
+          let prev = null;
+          for (let q = 0; q <= n; q++) {
+            const t = q / n, st = sA + (sB - sA) * t, e = edgeAt(st, sg); if (!e) { prev = null; continue; }
+            const [x, z] = toW(st, e.lt + sg * 0.7), y = e.y + hA + (hB - hA) * t - 4 * sag * t * (1 - t);
+            const p = [x, y, z];
+            if (prev) beam(prev, p, 0.2, 0.2, CAB);
+            if (q > 0 && q < n && y - e.y > 0.7) beam(p, [x, e.y, z], 0.05, 0.05, CAB);
+            prev = p;
+          }
+        }
+      }
+    }
+    // Golden Jubilee：每个桥墩处一根向外斜的白色塔柱，扇形拉索拉住桥面外边
+    if (kind === 'cablestay') {
+      const hx = hung ? hung.axis[0] : axX, hy = hung ? hung.axis[1] : axY;
+      const sg = LT(hx, -hy) > 0 ? -1 : 1;           // 外侧 = 离 Hungerford 铁路桥远的那一侧
+      for (const st of pierSt) {
+        const e = edgeAt(st, sg); if (!e) continue;
+        const [x, z] = toW(st, e.lt + sg * 0.6), H = 24, lean = Math.sin(0.33) * H;
+        if (Math.hypot(x, z) < 30) continue;           // 机位就站在这根塔柱旁边：不画，免得一根斜柱横在画面正中
+        const top = [x + latX * sg * lean, e.y + Math.cos(0.33) * H, z + latZ * sg * lean];
+        beam([x, e.y - 1.2, z], top, 0.8, 0.8, TOW);
+        for (const dir of [-1, 1]) for (let j = 1; j <= 5; j++) {
+          const s2 = st + dir * j * 4.5; if (s2 < stMin || s2 > stMax) continue;
+          const e2 = edgeAt(s2, sg); if (!e2) continue;
+          const [x2, z2] = toW(s2, e2.lt + sg * 0.3);
+          const f = 1 - j * 0.07;
+          beam([x + (top[0] - x) * f, e.y + (top[1] - e.y) * f, z + (top[2] - z) * f], [x2, e2.y + 0.2, z2], 0.06, 0.06, CAB);
+        }
+      }
+    }
+    // 千禧桥：两侧各一束缆，在桥墩的 Y 形支架上抬到桥面上方 2.3 米，跨中垂到桥面以下；每 8 米一根横臂夹住两边的缆
+    if (kind === 'millennium' && SL) {
+      const cy = st => {                              // 缆相对桥面的高度
+        const an = [stMin, ...pierSt, stMax], hs = [-0.2, ...pierSt.map(() => 2.3), -0.2];
+        let k = 0; while (k < an.length - 2 && st > an[k + 1]) k++;
+        const t = Math.max(0, Math.min(1, (st - an[k]) / (an[k + 1] - an[k] || 1)));
+        const both = hs[k] > 0 && hs[k + 1] > 0, sag = both ? 2.9 : 0.9;
+        return hs[k] + (hs[k + 1] - hs[k]) * t - 4 * sag * t * (1 - t);
+      };
+      const cp = (st, sg) => { const e = edgeAt(st, sg); if (!e) return null; const [x, z] = toW(st, e.lt + sg * 1.3); return [x, e.y + cy(st), z]; };
+      for (const sg of [-1, 1]) {
+        let prev = null;
+        for (let st = stMin + 1; st <= stMax - 1; st += 3) { const p = cp(st, sg); if (prev && p) beam(prev, p, 0.45, 0.3, CAB); prev = p; }
+      }
+      const far_ = p => p && Math.hypot(p[0], p[2]) > 25;   // 机位身边的横臂、Y 形臂不画，免得几根杆子横在画面最前面
+      for (let st = stMin + 4; st <= stMax - 4; st += 8) { const p = cp(st, -1), q = cp(st, 1); if (far_(p) && far_(q)) beam([p[0], Math.min(p[1], q[1]) - 0.25, p[2]], [q[0], Math.min(p[1], q[1]) - 0.25, q[2]], 0.3, 0.3, CAB); }
+      for (const st of pierSt) for (const sg of [-1, 1]) {
+        const p = cp(st, sg); if (!far_(p)) continue;
+        const [x, z] = toW(st, 0);
+        beam([x, p[1] - 5.5, z], p, 0.7, 0.5, CAB);
+      }
+    }
+    // 桥墩：带分水尖的六边形柱，从水下到桥底；水线处一圈加宽的墩座，顶上一道压顶
+    for (const [px, py, ang, wd, dh] of b.piers) {
+      const x = px, z = -py, bot = b.w - 1 - drop(x, z);
+      const top = arched && sup.length >= 2 ? Math.min(dh - TH, spring + 2.5) - drop(x, z) : dh - drop(x, z) - TH;
+      if (top - bot < 1) continue;
+      // 千禧桥的桥墩细，顶上分成 Y 形的两条臂（臂在上面画）
+      const mil = kind === 'millennium', W = mil ? 1.6 : wd / 2 + 1, Dp = mil ? 1.6 : 2.5, tip = mil ? 1.8 : 3;
+      const add = (sh, y0, y1) => {
+        if (y1 - y0 < 0.1) return;
+        const g = new THREE.ExtrudeGeometry(sh, { depth: y1 - y0, bevelEnabled: false });
+        g.rotateX(-Math.PI / 2);
+        const m = new THREE.Mesh(g, pierMat);
+        m.position.set(x, y0, z);
+        m.rotation.y = ang;
+        m.castShadow = m.receiveShadow = true;
+        group.add(m);
+      };
+      add(shapeOf(W, Dp, tip), bot, mil ? top + TH - 5.3 : top);
+      add(shapeOf(W + 0.5, Dp + 0.5, tip + 0.5), bot, Math.min(top - 1, b.w + 1.0 - drop(x, z)));
+      if (arched) add(shapeOf(W + 0.3, Dp + 0.3, tip + 0.3), top - 0.5, top);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+  g.computeVertexNormals();
+  // 桥面三角形的朝向取决于 OSM 轮廓是顺时针还是逆时针：双面画，免得有的桥面被剔除、从桥上能"看穿"到河面
+  const mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  mesh.castShadow = mesh.receiveShadow = true;
+  group.add(mesh);
+  if (lamps.length && lampParts) {
+    // Westminster Bridge 的路灯是三头的：中间一盏高的，两边各伸出一盏
+    const nT = lamps.filter(l => l[4]).length * 2;
+    const mk = (geo, mat, n) => { const m = new THREE.InstancedMesh(geo, mat, Math.max(1, n)); m.count = n; m.castShadow = mat !== lampHeadMat && mat !== lampGlassMat; return m; };
+    const iron = mk(lampParts.iron, lampIronMat, lamps.length), glass = mk(lampParts.glass, lampGlassMat, lamps.length), bulb = mk(lampParts.bulb, lampHeadMat, lamps.length);
+    const sGlass = mk(lampParts.glass, lampGlassMat, nT), sBulb = mk(lampParts.bulb, lampHeadMat, nT), sIron = mk(lampParts.ironHead, lampIronMat, nT);
+    const arm = mk(new THREE.BoxGeometry(1.5, 0.07, 0.07), lampIronMat, nT / 2);
+    const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S1 = new THREE.Vector3(1, 1, 1), P = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
+    const side = [];                  // 每盏灯在侧灯数组里的编号
+    let t = 0;
+    lamps.forEach(([x, y, z, ang, triple], k) => {
+      Q.setFromAxisAngle(Y, ang);
+      iron.setMatrixAt(k, M.compose(P.set(x, y, z), Q, S1));
+      glass.setMatrixAt(k, M); bulb.setMatrixAt(k, M);
+      if (triple) {
+        side[k] = t;
+        const hy = lampParts.headY, ux = Math.cos(ang), uz = -Math.sin(ang);      // 沿桥的横向（栏杆的方向）
+        for (const sg of [-1, 1]) {
+          M.compose(P.set(x + ux * 0.75 * sg, y - 0.55, z + uz * 0.75 * sg), Q, S1);
+          sGlass.setMatrixAt(t, M); sBulb.setMatrixAt(t, M); sIron.setMatrixAt(t, M); t++;
+        }
+        arm.setMatrixAt(t / 2 - 1, M.compose(P.set(x, y + hy - 0.6, z), Q, S1));
+      }
+    });
+    group.add(iron, glass, bulb, sGlass, sBulb, sIron, arm);
+    // 光晕：每个灯头一个
+    const hp = [], gy = 16.9 * 6 / 19.76;
+    lamps.forEach(([x, y, z, ang, triple]) => {
+      hp.push(x, y + gy, z);
+      if (triple) { const ux = Math.cos(ang), uz = -Math.sin(ang); for (const sg of [-1, 1]) hp.push(x + ux * 0.75 * sg, y - 0.55 + gy, z + uz * 0.75 * sg); }
+    });
+    const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(hp, 3));
+    const halos = new THREE.Points(hg, lampHaloMat); halos.renderOrder = 5; group.add(halos);
+    group.userData.lamps = { list: lamps, hide(k) {
+      const Z = new THREE.Matrix4().makeScale(0, 0, 0);
+      [iron, glass, bulb].forEach(m => { m.setMatrixAt(k, Z); m.instanceMatrix.needsUpdate = true; });
+      if (side[k] !== undefined) { [sGlass, sBulb, sIron].forEach(m => { m.setMatrixAt(side[k], Z); m.setMatrixAt(side[k] + 1, Z); m.instanceMatrix.needsUpdate = true; }); arm.setMatrixAt(side[k] / 2, Z); arm.instanceMatrix.needsUpdate = true; }
+    } };
+  } else if (lamps.length) {
+    const post = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.09, 0.12, 5.5, 6), new THREE.MeshLambertMaterial({ color: 0x2b2d2f }), lamps.length);
+    const head = new THREE.InstancedMesh(new THREE.SphereGeometry(0.32, 10, 8), lampHeadMat, lamps.length);
+    const M = new THREE.Matrix4();
+    lamps.forEach(([x, y, z], k) => {
+      post.setMatrixAt(k, M.makeTranslation(x, y + 2.75, z));
+      head.setMatrixAt(k, M.makeTranslation(x, y + 5.6, z));
+    });
+    group.add(post, head);
+    group.userData.lamps = { list: lamps, hide(k) { const Z = new THREE.Matrix4().makeScale(0, 0, 0); post.setMatrixAt(k, Z); head.setMatrixAt(k, Z); post.instanceMatrix.needsUpdate = head.instanceMatrix.needsUpdate = true; } };
+  }
+  return group;
+}
+const bridgeStoneMat = new THREE.MeshLambertMaterial({ color: 0x9c968a });
+
+// —— 大本钟（伊丽莎白塔）：位置、塔尖高度来自 LiDAR（bigben.py），比例按实物 ——
+// 塔身（黄色石灰石，转角扶壁 + 竖向线脚）→ 钟面层（四面钟，天黑后亮）→ 钟室（尖拱开口）→ 铸铁尖顶 → 金色塔尖
+const benDialMat = new THREE.MeshBasicMaterial({ color: 0xd8d2bf });
+const floodMats = [];     // [材质, 泛光强度]：天黑后加暖色自发光
+function bigBen(e) {
+  const g = new THREE.Group();
+  const x = e.x, z = -e.y, y0 = e.ground - (x * x + z * z) / (2 * R) * (1 - K), H = e.top - e.ground, S = e.side;
+  g.position.set(x, y0, z); g.rotation.y = e.ang;
+  const stone = new THREE.MeshLambertMaterial({ color: 0xc9b48a });
+  const stoneD = new THREE.MeshLambertMaterial({ color: 0xa8956f });
+  const iron = new THREE.MeshLambertMaterial({ color: 0x3b4247 });
+  const gold = new THREE.MeshLambertMaterial({ color: 0xc8a050 });
+  // 夜里整座塔被泛光灯照成金黄色（照片里最显眼的就是它）
+  floodMats.push([stone, 0.32], [stoneD, 0.26], [iron, 0.12], [gold, 0.4]);
+  const dark = new THREE.MeshBasicMaterial({ color: 0x15130f });
+  const box = (w, h, d, yb, mat, px = 0, pz = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(px, yb + h / 2, pz); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
+  const f = v => v * H / 96;                      // 实物 96 米，按 LiDAR 的塔尖高度缩放
+  // 塔身
+  box(S, f(50), S, 0, stone);
+  for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) box(1.6, f(62), 1.6, 0, stoneD, sx * (S / 2 - 0.3), sz * (S / 2 - 0.3));
+  for (let k = -1; k <= 1; k += 2) for (let side = 0; side < 4; side++) {      // 每面两道竖向线脚
+    const a = side * Math.PI / 2, o = S / 2 + 0.1, u = k * S / 6;
+    const m = box(0.45, f(48), 0.3, f(2), stoneD, Math.cos(a) * o - Math.sin(a) * u, -Math.sin(a) * o - Math.cos(a) * u);
+    m.rotation.y = a;
+  }
+  // 钟面层：比塔身宽，四面钟（直径 7 米）
+  const C = S + 1.6;
+  box(C, f(12), C, f(50), stone);
+  box(C + 0.4, 0.8, C + 0.4, f(50), stoneD);
+  box(C + 0.4, 0.8, C + 0.4, f(62) - 0.8, stoneD);
+  for (let side = 0; side < 4; side++) {
+    const a = side * Math.PI / 2, o = C / 2 + 0.03, cy = f(56);
+    const face = new THREE.Group();
+    face.position.set(Math.sin(a) * o, cy, Math.cos(a) * o); face.rotation.y = a;
+    const dial = new THREE.Mesh(new THREE.CircleGeometry(f(3.5), 40), benDialMat);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(f(3.5), f(4.1), 40), gold);
+    ring.position.z = 0.02;
+    const hand1 = new THREE.Mesh(new THREE.PlaneGeometry(0.22, f(2.6)), dark); hand1.position.set(0, f(1.1), 0.04);
+    const hand2 = new THREE.Mesh(new THREE.PlaneGeometry(0.28, f(1.8)), dark); hand2.rotation.z = -2.2; hand2.position.set(Math.sin(2.2) * f(0.8), Math.cos(2.2) * f(0.8), 0.05);
+    face.add(dial, ring, hand1, hand2);
+    g.add(face);
+  }
+  // 钟面层顶上的四个小尖塔
+  for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    const m = new THREE.Mesh(new THREE.ConeGeometry(0.7, f(5), 4), stoneD);
+    m.position.set(sx * (C / 2 - 0.5), f(62) + f(2.5), sz * (C / 2 - 0.5)); g.add(m);
+  }
+  // 钟室：每面三个尖拱开口
+  const B2 = S - 0.6;
+  box(B2, f(10), B2, f(62), stone);
+  for (let side = 0; side < 4; side++) for (let k = -1; k <= 1; k++) {
+    const a = side * Math.PI / 2, o = B2 / 2 + 0.02;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(B2 / 5, f(6.5)), dark);
+    m.position.set(Math.sin(a) * o + Math.cos(a) * k * B2 / 3.4, f(63.5) + f(3.25), Math.cos(a) * o - Math.sin(a) * k * B2 / 3.4);
+    m.rotation.y = a; g.add(m);
+  }
+  // 铸铁尖顶（四坡）、灯笼亭、金色塔尖
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(B2 / 2 * Math.SQRT2, f(16), 4), iron);
+  roof.rotation.y = Math.PI / 4; roof.position.y = f(72) + f(8); roof.castShadow = true; g.add(roof);
+  box(f(3.4), f(4), f(3.4), f(86), iron);
+  box(f(3.8), 0.4, f(3.8), f(86), gold);
+  const spire = new THREE.Mesh(new THREE.ConeGeometry(f(1.3), f(6), 8), gold);
+  spire.position.y = f(90) + f(3); g.add(spire);
+
+  // —— 更多细节 ——
+  // 侧面的一个点：side 0..3 绕塔一圈，u 横向偏移，o 离中心的距离
+  const at = (side, o, u) => { const a = side * Math.PI / 2; return [Math.sin(a) * o + Math.cos(a) * u, Math.cos(a) * o - Math.sin(a) * u, a]; };
+  const winMat = new THREE.MeshBasicMaterial({ color: 0x2a2620 });
+  const plane = (w, h, side, o, u, yc, mat) => { const [px, pz, a] = at(side, o, u); const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(px, yc, pz); m.rotation.y = a; g.add(m); return m; };
+  // 塔身：每隔一层一圈横向腰线，每面三列细长的哥特窗
+  for (let yb = f(8); yb < f(50); yb += f(7)) box(S + 0.3, 0.35, S + 0.3, yb, stoneD);
+  for (let side = 0; side < 4; side++) for (const u of [-S / 3, 0, S / 3]) for (let yb = f(10); yb < f(48); yb += f(7)) {
+    plane(S / 9, f(4.2), side, S / 2 + 0.16, u, yb + f(2.6), winMat);
+    // 尖拱窗顶
+    const [px, pz, a] = at(side, S / 2 + 0.17, u);
+    const tip = new THREE.Mesh(new THREE.CircleGeometry(S / 18, 3, Math.PI / 6, Math.PI * 2), winMat);
+    tip.position.set(px, yb + f(4.7) + S / 40, pz); tip.rotation.y = a; tip.rotation.z = 0; g.add(tip);
+  }
+  // 塔基：稍宽一圈的底座
+  box(S + 1.2, f(3), S + 1.2, 0, stoneD);
+  // 钟面：外面一圈方形镀金框，12 个刻度
+  for (let side = 0; side < 4; side++) {
+    const o = C / 2 + 0.05, cy = f(56), Fr = f(4.6), th = 0.35;
+    for (const [w, h, u, dy] of [[2 * Fr, th, 0, Fr], [2 * Fr, th, 0, -Fr], [th, 2 * Fr, -Fr, 0], [th, 2 * Fr, Fr, 0]]) plane(w, h, side, o, u, cy + dy, gold);
+    for (let k = 0; k < 12; k++) {
+      const t = k / 12 * Math.PI * 2, r = f(3.05);
+      const m = plane(k % 3 ? 0.18 : 0.3, f(0.55), side, o + 0.02, Math.sin(t) * r, cy + Math.cos(t) * r, dark);
+      m.rotateZ(-t);
+    }
+    // 钟面上方的尖山墙（金边）
+    const [px, pz, a] = at(side, C / 2 + 0.15, 0);
+    const gab = new THREE.Mesh(new THREE.ConeGeometry(Fr * 1.05, f(4), 3, 1, false, Math.PI, Math.PI), stone);
+    gab.scale.set(1, 1, 0.25); gab.position.set(px, f(62) + f(2), pz); gab.rotation.y = a; g.add(gab);
+  }
+  // 钟面层每面中间再加两根小尖塔
+  for (let side = 0; side < 4; side++) for (const u of [-C / 3.2, C / 3.2]) {
+    const [px, pz] = at(side, C / 2 - 0.3, u);
+    const m = new THREE.Mesh(new THREE.ConeGeometry(0.4, f(3.5), 4), stoneD);
+    m.position.set(px, f(62) + f(1.75), pz); g.add(m);
+  }
+  // 钟室：拱顶的尖、每个角一根细尖塔
+  for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    const m = new THREE.Mesh(new THREE.ConeGeometry(0.45, f(6), 4), stone);
+    m.position.set(sx * (B2 / 2), f(72) + f(3), sz * (B2 / 2)); g.add(m);
+  }
+  box(B2 + 0.5, 0.5, B2 + 0.5, f(72) - 0.5, stoneD);
+  // 铸铁尖顶：几道金色横带 + 每面两层小老虎窗
+  for (const t of [0.15, 0.4, 0.65]) {
+    const w = B2 * (1 - t) * 1.02;
+    box(w, 0.25, w, f(72) + f(16) * t, gold);
+  }
+  for (let side = 0; side < 4; side++) for (const [t, n] of [[0.22, 3], [0.5, 1]]) for (let j = 0; j < n; j++) {
+    const w = B2 * (1 - t), u = n > 1 ? (j - 1) * w / 3.2 : 0;
+    const [px, pz, a] = at(side, w / 2 + 0.25, u);
+    const dorm = new THREE.Mesh(new THREE.ConeGeometry(0.55, f(2.6), 4), iron);
+    dorm.position.set(px, f(72) + f(16) * t + f(1.3), pz); dorm.rotation.y = a + Math.PI / 4; g.add(dorm);
+    plane(0.5, f(1.3), side, w / 2 + 0.55, u, f(72) + f(16) * t + f(0.7), gold);
+  }
+  // 灯笼亭：四角小尖 + 四面窗
+  for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    const m = new THREE.Mesh(new THREE.ConeGeometry(0.25, f(2.5), 4), gold);
+    m.position.set(sx * f(1.7), f(90) + f(1.25), sz * f(1.7)); g.add(m);
+  }
+  for (let side = 0; side < 4; side++) plane(f(1.6), f(2.6), side, f(1.71), 0, f(88), benDialMat);
+  g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  return g;
+}
+
+// —— 维多利亚塔（议会大厦西南角）：23 米见方、98.5 米高；四角八角形角楼带尖顶，顶上一圈小尖塔和旗杆，
+//      塔身竖向线脚、上部高窗，南面底层是国王入口的大拱门 ——
+function victoriaTower(e) {
+  const g = new THREE.Group();
+  const x = e.x, z = -e.y, y0 = e.ground - (x * x + z * z) / (2 * R) * (1 - K), H = e.h, S = 22;
+  g.position.set(x, y0, z); g.rotation.y = e.ang;
+  const stone = new THREE.MeshLambertMaterial({ color: 0xc4ae86 }), stoneD = new THREE.MeshLambertMaterial({ color: 0xa08c69 });
+  const iron = new THREE.MeshLambertMaterial({ color: 0x2f3438 }), dark = new THREE.MeshBasicMaterial({ color: 0x1e1b17 });
+  floodMats.push([stone, 0.28], [stoneD, 0.22]);
+  const add = (geo, mat, px, py, pz, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(px, py, pz); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; g.add(m); return m; };
+  const at = (side, o, u) => { const a = side * Math.PI / 2; return [Math.sin(a) * o + Math.cos(a) * u, Math.cos(a) * o - Math.sin(a) * u, a]; };
+  const top = H - 12;                                   // 女儿墙顶（角楼尖顶再高出 12 米）
+  add(new THREE.BoxGeometry(S, top, S), stone, 0, top / 2, 0);
+  for (let yb = 14; yb < top; yb += 13) add(new THREE.BoxGeometry(S + 0.6, 0.6, S + 0.6), stoneD, 0, yb, 0);      // 腰线
+  for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {                                                  // 角楼 + 尖顶
+    add(new THREE.CylinderGeometry(2.6, 2.8, top + 4, 8), stoneD, sx * S / 2, (top + 4) / 2, sz * S / 2);
+    add(new THREE.ConeGeometry(2.7, H - top - 4, 8), stoneD, sx * S / 2, top + 4 + (H - top - 4) / 2, sz * S / 2);
+  }
+  for (let side = 0; side < 4; side++) {
+    for (const u of [-S / 4, 0, S / 4]) {                     // 竖向线脚
+      const [px, pz, a] = at(side, S / 2 + 0.2, u); add(new THREE.BoxGeometry(0.7, top - 4, 0.4), stoneD, px, (top - 4) / 2 + 2, pz, a);
+    }
+    for (const u of [-S / 8 * 3, -S / 8, S / 8, S / 8 * 3]) {   // 上部高窗、下面几层小窗
+      const [px, pz, a] = at(side, S / 2 + 0.22, u);
+      add(new THREE.PlaneGeometry(2.2, 16), dark, px, top - 14, pz, a);
+      for (let yb = 22; yb < top - 26; yb += 6.5) add(new THREE.PlaneGeometry(1.6, 3.2), dark, px, yb, pz, a);
+    }
+    for (let k = -4; k <= 4; k++) {                          // 女儿墙上的小尖塔
+      const [px, pz] = at(side, S / 2 - 0.3, k * S / 9.5);
+      add(new THREE.ConeGeometry(0.45, 3.2, 4), stoneD, px, top + 1.6, pz);
+    }
+  }
+  { const [px, pz, a] = at(0, S / 2 + 0.25, 0);                // 国王入口拱门
+    add(new THREE.PlaneGeometry(9, 12), dark, px, 6, pz, a);
+    const arch = add(new THREE.CircleGeometry(4.5, 12, 0, Math.PI), dark, px, 12, pz, a); }
+  add(new THREE.BoxGeometry(S - 1, 1.2, S - 1), stoneD, 0, top + 0.6, 0);
+  add(new THREE.CylinderGeometry(0.25, 0.35, 22, 6), iron, 0, top + 11, 0);                                    // 旗杆
+  return g;
+}
+
+// —— 圣保罗大教堂穹顶：教堂主体留给 LiDAR，这里从屋顶（离地 30 米）往上建：
+//      底座 → 一圈 32 根柱子的柱廊 → 石廊 → 鼓座 → 铅灰色穹顶（带肋）→ 金廊 → 灯笼亭 → 金球和十字架（离地 111 米）——
+function paulsDome(e) {
+  const g = new THREE.Group();
+  const x = e.x, z = -e.y, y0 = e.ground - (x * x + z * z) / (2 * R) * (1 - K);
+  g.position.set(x, y0, z); g.rotation.y = e.ang;
+  const stone = new THREE.MeshLambertMaterial({ color: 0xd6cfbf }), stoneD = new THREE.MeshLambertMaterial({ color: 0xb3ab9a });
+  const lead = new THREE.MeshLambertMaterial({ color: 0x6f7778, flatShading: true }), gold = new THREE.MeshLambertMaterial({ color: 0xd0a648 });
+  const dark = new THREE.MeshBasicMaterial({ color: 0x24221e });
+  floodMats.push([stone, 0.22], [stoneD, 0.18], [gold, 0.3]);
+  const add = (geo, mat, py, px = 0, pz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(px, py, pz); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
+  add(new THREE.CylinderGeometry(23, 23, 5, 32), stoneD, 30.5);                       // 底座
+  add(new THREE.CylinderGeometry(17.5, 17.5, 20, 32), stone, 43);                     // 柱廊后面的墙
+  for (let k = 0; k < 32; k++) {                                                      // 32 根柱子
+    const a = k / 32 * Math.PI * 2;
+    add(new THREE.CylinderGeometry(0.85, 0.95, 17, 8), stone, 41.5, Math.cos(a) * 21, Math.sin(a) * 21);
+    add(new THREE.PlaneGeometry(1.4, 4.5), dark, 42, Math.cos(a + 0.098) * 17.55, Math.sin(a + 0.098) * 17.55).rotation.y = Math.PI / 2 - a - 0.098;
+  }
+  add(new THREE.CylinderGeometry(22.5, 22.5, 3, 32), stoneD, 51.5);                   // 檐部
+  add(new THREE.CylinderGeometry(19.8, 19.8, 1.6, 32), stone, 53.8);                  // 石廊栏杆
+  add(new THREE.CylinderGeometry(17, 17.4, 8.5, 32), stone, 57.5);                    // 鼓座上层
+  for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2; add(new THREE.PlaneGeometry(1.5, 3.5), dark, 57.5, Math.cos(a) * 17.1, Math.sin(a) * 17.1).rotation.y = Math.PI / 2 - a; }
+  const dome = add(new THREE.SphereGeometry(17, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), lead, 61.5);
+  dome.scale.y = 1.32;                                                                // 穹顶：外径 34 米，顶在离地 ~84 米
+  for (let k = 0; k < 24; k++) {                                                      // 穹顶的肋
+    const a = k / 24 * Math.PI * 2;
+    const rib = new THREE.Mesh(new THREE.TorusGeometry(17.05, 0.22, 4, 16, Math.PI / 2), stoneD);
+    rib.scale.set(1, 1.32, 1); rib.rotation.set(0, -a, 0); rib.position.y = 61.5; g.add(rib);
+  }
+  add(new THREE.CylinderGeometry(4.6, 4.6, 0.8, 16), gold, 84);                       // 金廊
+  add(new THREE.CylinderGeometry(3.4, 3.6, 11, 12), stone, 89.5);                     // 灯笼亭
+  for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; add(new THREE.CylinderGeometry(0.35, 0.35, 9, 6), stoneD, 89.5, Math.cos(a) * 3.7, Math.sin(a) * 3.7); }
+  const cup = add(new THREE.SphereGeometry(3.4, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), lead, 95); cup.scale.y = 1.2;
+  add(new THREE.CylinderGeometry(0.6, 1.0, 4, 8), stoneD, 100);
+  add(new THREE.SphereGeometry(1.7, 12, 8), gold, 103.6);                             // 金球
+  add(new THREE.BoxGeometry(0.5, 6, 0.5), gold, 108);                                 // 十字架
+  add(new THREE.BoxGeometry(3, 0.5, 0.5), gold, 109);
+  return g;
+}
+
+// —— 伦敦眼：位置、朝向、高度来自 LiDAR 拟合 ——
+function londonEye(e) {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshLambertMaterial({ color: 0xe8e6e2 });
+  const capMat = new THREE.MeshLambertMaterial({ color: 0xd9e4ea });
+  const Rw = 60, hubY = e.top - 66;
+  const u = new THREE.Vector3(e.dirE, 0, -e.dirN).normalize(), up = new THREE.Vector3(0, 1, 0);
+  const nrm = new THREE.Vector3().crossVectors(u, up).normalize();
+  g.matrixAutoUpdate = false;
+  g.matrix.makeBasis(u, up, nrm).setPosition(e.x, hubY - (e.x * e.x + e.y * e.y) / (2 * R) * (1 - K), -e.y);
+  for (const zz of [-3, 3]) {
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(Rw, 0.9, 6, 160), mat);
+    rim.position.z = zz; g.add(rim);
+  }
+  const cyl = (a, b, r, m = mat) => {
+    const A = new THREE.Vector3(...a), Bv = new THREE.Vector3(...b), len = A.distanceTo(Bv);
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 8), m);
+    c.position.copy(A).add(Bv).multiplyScalar(0.5);
+    c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), Bv.clone().sub(A).normalize());
+    return c;
+  };
+  for (let i = 0; i < 64; i++) {                       // 辐条
+    const t = i / 64 * Math.PI * 2, zz = i % 2 ? 3 : -3;
+    g.add(cyl([0, 0, zz * 2.5], [Math.cos(t) * Rw, Math.sin(t) * Rw, zz], 0.12));
+  }
+  for (let i = 0; i < 32; i++) {                       // 32 个座舱，挂在外圈
+    const t = i / 32 * Math.PI * 2;
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), capMat);
+    cap.scale.set(2.6, 2.4, 4.2);
+    cap.position.set(Math.cos(t) * (Rw + 3.2), Math.sin(t) * (Rw + 3.2), 0);
+    g.add(cap);
+  }
+  g.add(cyl([0, 0, -9], [0, 0, 9], 2.2));              // 轮毂
+  const gy = e.ground - hubY;
+  g.add(cyl([0, 0, 7], [-22, gy, 48], 1.6), cyl([0, 0, 7], [22, gy, 48], 1.6));   // A 字形支架（单边悬臂）
+  g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  return g;
+}
+
+// —— 远处的著名地标：按真实位置和高度放一个简化的模型，认得出自己在哪 ——
+function landmarkModel(kind, H) {
+  const g = new THREE.Group();
+  const M = c => new THREE.MeshLambertMaterial({ color: c });
+  const add = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
+  const glass = M(0x7f8d99), stone = M(0xcfc6b4), white = M(0xe9e7e2), brick = M(0x8a5a44), dark = M(0x3d4a55);
+  if (kind === 'shard') {                       // 碎片大厦：四面细长的玻璃金字塔
+    add(new THREE.ConeGeometry(34, H, 4, 1, true), glass, 0, H / 2).rotation.y = Math.PI / 4;
+  } else if (kind === 'gherkin') {              // 小黄瓜：子弹头
+    const pts = []; for (let i = 0; i <= 16; i++) { const t = i / 16; pts.push(new THREE.Vector2(27 * Math.sin(Math.PI * (0.18 + 0.82 * t)) * (t < 0.35 ? 0.82 + 0.5 * t : 1), t * H)); }
+    pts.push(new THREE.Vector2(0, H)); add(new THREE.LatheGeometry(pts, 20), dark);
+  } else if (kind === 'walkie') {               // 对讲机：越往上越宽，顶上斜
+    add(new THREE.CylinderGeometry(38, 27, H, 4), glass, 0, H / 2).rotation.y = Math.PI / 4;
+  } else if (kind === 'pauls') {                // 圣保罗：教堂主体 + 鼓座 + 穹顶 + 灯笼
+    add(new THREE.BoxGeometry(150, 30, 38), stone, 0, 15);
+    add(new THREE.BoxGeometry(38, 30, 80), stone, 0, 15);
+    add(new THREE.CylinderGeometry(24, 26, 22, 24), stone, 0, 41);
+    add(new THREE.SphereGeometry(23, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), M(0x9aa19c), 0, 52);
+    add(new THREE.CylinderGeometry(3, 4, H - 75, 8), stone, 0, 75 + (H - 75) / 2);
+    add(new THREE.BoxGeometry(8, 38, 8), stone, -66, 19); add(new THREE.BoxGeometry(8, 38, 8), stone, -66, 19, 14);
+  } else if (kind === 'eye') {                  // 伦敦眼：竖着的大轮子 + 斜撑
+    const r = (H - 10) / 2;
+    add(new THREE.TorusGeometry(r, 1.4, 6, 64), white, 0, 10 + r);
+    for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2; const sp = add(new THREE.CylinderGeometry(0.25, 0.25, r, 3), white, Math.cos(a) * r / 2, 10 + r + Math.sin(a) * r / 2); sp.rotation.z = a - Math.PI / 2; }
+    for (let k = 0; k < 32; k++) { const a = k / 32 * Math.PI * 2; add(new THREE.SphereGeometry(2.2, 6, 4), white, Math.cos(a) * r, 10 + r + Math.sin(a) * r); }
+    const leg = add(new THREE.CylinderGeometry(1.5, 2, 10 + r, 6), white, 0, (10 + r) / 2, 22); leg.rotation.x = -0.35;
+  } else if (kind === 'ben') {                  // 大本钟：方塔 + 钟面 + 尖顶
+    add(new THREE.BoxGeometry(12, H * 0.62, 12), stone, 0, H * 0.31);
+    add(new THREE.BoxGeometry(14, 14, 14), M(0xd8d2bf), 0, H * 0.62 + 7);
+    add(new THREE.ConeGeometry(9.5, H * 0.24, 4), M(0x3b3a36), 0, H * 0.76 + H * 0.12).rotation.y = Math.PI / 4;
+  } else if (kind === 'bt') {                   // BT 塔：细圆柱，顶部一圈天线平台
+    add(new THREE.CylinderGeometry(8, 10, H * 0.7, 16), M(0x9aa3a8), 0, H * 0.35);
+    add(new THREE.CylinderGeometry(11, 11, H * 0.22, 16), M(0x5d6870), 0, H * 0.81);
+    add(new THREE.CylinderGeometry(4, 6, H * 0.08, 8), M(0x9aa3a8), 0, H * 0.96);
+  } else if (kind === 'canary') {               // 金丝雀码头：方塔 + 金字塔顶，旁边两栋陪衬
+    add(new THREE.BoxGeometry(50, H - 25, 50), glass, 0, (H - 25) / 2);
+    add(new THREE.ConeGeometry(36, 25, 4), M(0xb9bec2), 0, H - 12.5).rotation.y = Math.PI / 4;
+    add(new THREE.BoxGeometry(45, H * 0.83, 45), M(0x6f7c86), 150, H * 0.415, 40);
+    add(new THREE.BoxGeometry(45, H * 0.83, 45), M(0x6f7c86), -150, H * 0.415, 40);
+    add(new THREE.BoxGeometry(60, H * 0.6, 40), M(0x8a949b), 120, H * 0.3, -130);
+  } else if (kind === 'battersea') {            // 巴特西电站：砖砌主体 + 四根白烟囱
+    add(new THREE.BoxGeometry(160, 50, 100), brick, 0, 25);
+    for (const [x, z] of [[-75, -45], [75, -45], [-75, 45], [75, 45]]) {
+      add(new THREE.CylinderGeometry(4.2, 5.5, H, 14), white, x, H / 2, z);
+    }
+  } else if (kind === 'wembley') {              // 温布利：白色大拱跨过球场
+    const arch = add(new THREE.TorusGeometry(H * 0.95, 3.5, 8, 48, Math.PI), white, 0, 0); arch.scale.set(1.6, 1, 1); arch.rotation.y = 0.6;
+    add(new THREE.CylinderGeometry(150, 150, 45, 32), M(0xb7b9b8), 0, 22);
+  } else if (kind === 'towerbridge') {          // 塔桥：两座带尖顶的石塔 + 上下两层桥面
+    for (const x of [-40, 40]) {
+      add(new THREE.BoxGeometry(18, H - 15, 22), stone, x, (H - 15) / 2);
+      add(new THREE.ConeGeometry(10, 15, 4), M(0x5b6469), x, H - 7.5).rotation.y = Math.PI / 4;
+    }
+    add(new THREE.BoxGeometry(62, 4, 8), M(0x6d8aa3), 0, H - 22);
+    add(new THREE.BoxGeometry(200, 3, 12), M(0x6d8aa3), 0, 10);
+  } else if (kind === 'mast') {                 // Alexandra Palace 的电视塔：上细下粗的铁架
+    add(new THREE.CylinderGeometry(0.8, 7, H, 4, 1), M(0x5a5d60), 0, H / 2).rotation.y = Math.PI / 4;
+    add(new THREE.CylinderGeometry(0.5, 0.5, H * 0.25, 4), M(0x5a5d60), 0, H * 1.12);
+  } else return null;
+  return g;
+}
+function buildLandmarks(list, opts) {
+  const grp = new THREE.Group();
+  const drop = (x, z) => (x * x + z * z) / (2 * R) * (1 - K);
+  for (const l of list || []) {
+    if (!l.kind || (l.kind === 'ben' && opts.hasBen)) continue;
+    const d = dirFrom(l.az, 0), x = d.x * l.dist, z = d.z * l.dist;
+    const nm = opts.near;
+    const inNear = x > nm.x0 && x < nm.x0 + nm.cols * nm.cell && z > nm.z0 && z < nm.z0 + nm.rows * nm.cell;
+    const inZone = x > ZONE.x0 && x < ZONE.x1 && z > ZONE.z0 && z < ZONE.z1;
+    if ((inNear || inZone) && l.kind !== 'mast') continue;   // 近处已经有按 LiDAR / OSM 建好的真楼
+    const m = landmarkModel(l.kind, l.h - l.base);
+    if (!m) continue;
+    m.position.set(x, l.base - drop(x, z), z);
+    m.rotation.y = -rad(conv());
+    m.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+    grp.add(m);
+  }
+  return grp;
+}
+
+function colorFor(h, rel, inZone, rough) {
+  // rel：比周围地面高多少（粗略）
+  if (h < 2.2) return MAP ? [0.40, 0.60, 0.78] : [0.20, 0.27, 0.32];   // 泰晤士河水面
+  if (MAP) {                                                     // 地图风：浅灰地面
+    if (inZone) return rel > 2.5 && rough > 0.45 ? [0.60, 0.82, 0.62] : [0.94, 0.94, 0.93];
+    const t = Math.min(1, Math.max(0, rel / 60)); return [0.86 + 0.1 * t, 0.87 + 0.1 * t, 0.88 + 0.1 * t];
+  }
+  if (TOY) {                                                     // 玩具风：浅灰路面、亮绿树
+    if (inZone) return rel > 2.5 && rough > 0.45 ? [0.45, 0.66, 0.28] : [0.79, 0.78, 0.75];
+    const t = Math.min(1, Math.max(0, rel / 60)); return [0.74 + 0.2 * t, 0.73 + 0.2 * t, 0.70 + 0.2 * t];
+  }
+  if (inZone) {                                                  // 建筑已单独建模：这里剩下的高出地面的东西基本是树
+    if (rel > 2.5 && rough > 0.45) { const t = Math.min(1, rel / 25); return [0.25 + 0.06 * t, 0.33 + 0.08 * t, 0.20 + 0.04 * t]; }
+    return [0.47, 0.45, 0.41];
+  }
+  const t = Math.min(1, Math.max(0, rel / 60));
+  return [0.42 + 0.40 * t, 0.40 + 0.37 * t, 0.36 + 0.34 * t];  // 远处：越高越浅
+}
+const ZONE = { x0: -2000, x1: 150, z0: -1300, z1: 1300 };      // 和 buildings.py 的建筑范围一致
+
+// —— 地形材质：水面是深蓝色，按视角反射天空（菲涅耳），朝太阳方向有粼粼的反光 ——
+const waterU = { wSky: { value: new THREE.Color(0.38, 0.52, 0.72) }, wSun: { value: new THREE.Vector3(0, 0.1, -1) },
+                 wSunC: { value: new THREE.Color(1, 0.8, 0.6) }, wBright: { value: 1 }, wTime: { value: 0 }, wNight: { value: 0 } };
+function terrainMaterial() {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true });
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, waterU);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float water;\nvarying float vWater;\nvarying vec3 vWPosT;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvWater = water; vWPosT = (modelMatrix * vec4(transformed, 1.)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform vec3 wSky, wSun, wSunC; uniform float wBright, wTime, wNight;
+        varying float vWater; varying vec3 vWPosT;
+        float wh(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+        float wn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
+          return mix(mix(wh(i), wh(i+vec2(1,0)), f.x), mix(wh(i+vec2(0,1)), wh(i+vec2(1,1)), f.x), f.y); }`)
+      .replace('#include <opaque_fragment>', `
+        if (vWater > 0.5) {
+          vec3 V = normalize(cameraPosition - vWPosT);
+          // 小波纹：两层噪声扰动法线
+          // 河水往下游（大致向北 = -z）流：大浪慢慢漂，小波纹走得快一点、方向略偏
+          vec2 q = vWPosT.xz;
+          vec2 fl1 = vec2(0.10, -1.) * wTime * 0.55, fl2 = vec2(-0.25, -1.) * wTime * 1.1;
+          float e = 0.6;
+          #define WH(p) (wn((p) * .35 + fl1 * .35) + .5 * wn((p) * 1.1 + 7. + fl2 * 1.1))
+          float h0 = WH(q), hx = WH(q + vec2(e, 0.)), hz = WH(q + vec2(0., e));
+          vec3 N = normalize(vec3(-(hx - h0) * .42, 1., -(hz - h0) * .42));
+          float cosT = clamp(dot(V, N), 0., 1.);
+          float F = 0.03 + 0.45 * pow(1. - cosT, 4.);
+          vec3 deep = ${MAP ? 'vec3(0.24, 0.50, 0.80)' : TOY ? 'vec3(0.06, 0.62, 0.82)' : 'vec3(0.07, 0.19, 0.34)'};
+          vec3 wc = mix(deep, wSky, ${MAP ? 'F * 0.08' : TOY ? 'F * 0.35' : 'F'});
+          vec3 R = reflect(-V, N);
+          float glint = pow(max(dot(R, normalize(wSun)), 0.), 220.) * step(0., wSun.y + 0.01);
+          wc += wSunC * glint * ${MAP ? 0.8 : 2.5};
+          outgoingLight = wc * wBright;
+          // 夜里：两岸的泛光和路灯在水里拉出一道道金色的竖条倒影（视线越贴水面越明显）
+          float graze = pow(1. - cosT, 3.);
+          float streak = wn(vec2(q.x * .09 + q.y * .02, q.y * .9)) * wn(vec2(q.x * .03, q.y * .25 + 3.));
+          outgoingLight += vec3(1., .55, .18) * wNight * graze * (.02 + 1.6 * pow(streak, 3.));
+        }
+        #include <opaque_fragment>`);
+  };
+  return m;
+}
+
+// 点到多边形的"距离"：在里面为 0
+function polyDist(poly, x, z) {
+  let ins = false, best = Infinity;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [ax, az] = poly[j], [bx, bz] = poly[i];
+    if ((bz > z) !== (az > z) && x < (ax - bx) * (z - bz) / (az - bz) + bx) ins = !ins;
+    const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    best = Math.min(best, Math.hypot(x - ax - t * dx, z - az - t * dz));
+  }
+  return ins ? 0 : best;
+}
+
+function buildGrid(meta, data, opts) {
+  const { rows, cols, cell, x0, z0 } = meta;
+  const n = rows * cols, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), wat = new Float32Array(n);
+  // 用 15 格内的最小值近似地面，算"比地面高多少"
+  const base = new Float32Array(n);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    let m = Infinity;
+    for (let dr = -15; dr <= 15; dr += 5) for (let dc = -15; dc <= 15; dc += 5) {
+      const rr = r + dr, cc = c + dc;
+      if (rr >= 0 && rr < rows && cc >= 0 && cc < cols) m = Math.min(m, data[rr * cols + cc]);
+    }
+    base[r * cols + c] = m / 10;
+  }
+  {  // 再取一次邻域最大（形态学开运算）：平地上和最小值一样，山坡上地面会回到坡面上，不会把整片坡当成楼
+    const b2 = new Float32Array(n);
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      let m = -Infinity;
+      for (let dr = -15; dr <= 15; dr += 5) for (let dc = -15; dc <= 15; dc += 5) {
+        const rr = r + dr, cc = c + dc;
+        if (rr >= 0 && rr < rows && cc >= 0 && cc < cols) m = Math.max(m, base[rr * cols + cc]);
+      }
+      b2[r * cols + c] = Math.min(m, data[r * cols + c] / 10);
+    }
+    base.set(b2);
+  }
+  // 河面水位：极平、低于 8 米的格子里最常见的高度（LiDAR 把水面处理成同一个值，随扫描时的潮位不同）
+  const flatAt = i => { const v = data[i]; for (const j of [i - 1, i + 1, i - cols, i + cols]) if (j < 0 || j >= n || Math.abs(data[j] - v) > 1) return false; return true; };
+  // 河由好几块 LiDAR 拼成，每块扫描时潮位不同，所以会有好几个水位（比如 2.3、3.0、3.1 米）：大面积出现的都算
+  const hist = new Map();
+  for (let i = 0; i < n; i++) { const v = data[i]; if (v < 80 && v > -50 && flatAt(i)) hist.set(v, (hist.get(v) || 0) + 1); }
+  const cand = new Set([...hist].filter(([, k]) => k >= n * 0.004).map(([v]) => v));
+  // 低洼地带的街道、广场、楼底下压平的地面也很平、也低于 8 米，光看高度会被当成河（画成一块块蓝色）。
+  // 河面是一整片连在一起、高度完全一样的大水面：只认连通面积 ≥ 1.2 万平方米的那几片
+  const bigW = new Uint8Array(n), seen = new Uint8Array(n), stack = new Int32Array(n), comp = [];
+  const minCells = 12000 / (cell * cell);
+  for (let i0 = 0; i0 < n; i0++) {
+    if (seen[i0] || !cand.has(data[i0]) || !flatAt(i0)) continue;
+    let sp = 0; comp.length = 0; stack[sp++] = i0; seen[i0] = 1;
+    while (sp) {
+      const i = stack[--sp]; comp.push(i);
+      const c = i % cols;
+      for (const j of [c > 0 ? i - 1 : -1, c < cols - 1 ? i + 1 : -1, i - cols, i + cols]) {
+        if (j < 0 || j >= n || seen[j]) continue;
+        const v = data[j];
+        if (Math.abs(v - data[i]) > 1 || !(cand.has(v) || cand.has(v - 1) || cand.has(v + 1)) || !flatAt(j)) continue;
+        seen[j] = 1; stack[sp++] = j;
+      }
+    }
+    if (comp.length >= minCells) for (const i of comp) bigW[i] = 1;
+  }
+  const levels = new Set();
+  for (let i = 0; i < n; i++) if (bigW[i] && cand.has(data[i])) levels.add(data[i]);
+  const level = levels.size ? true : null;
+  let waterH = null, wBest = 0;                         // 所有水面画在同一高度：否则两块扫描的接缝处有一道台阶
+  for (const v of levels) if (hist.get(v) > wBest) { wBest = hist.get(v); waterH = v / 10; }
+  const inLv = v => levels.has(v) || levels.has(v - 1) || levels.has(v + 1);
+  // 桥单独建模：桥轮廓（外扩一格）里面的地形压到桥下的水面 / 地面
+  const under = new Float32Array(n).fill(NaN);
+  for (const b of opts.bridges || []) {
+    const pad = Math.ceil(9 / cell) + 1, c0 = Math.max(0, Math.floor((b.x0 - x0) / cell) - pad), c1 = Math.min(cols - 1, Math.ceil((b.x1 - x0) / cell) + pad);
+    const r0 = Math.max(0, Math.floor((b.z0 - z0) / cell) - pad), r1 = Math.min(rows - 1, Math.ceil((b.z1 - z0) / cell) + pad);
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+      const x = x0 + (c + 0.5) * cell, z = z0 + (r + 0.5) * cell;
+      const dd = polyDist(b.poly, x, z);
+      // OSM 轮廓和 LiDAR 之间有一两米的错位：外扩 3.5 米；但外扩部分只压掉比桥下水面高出来的桥体
+      if (dd < cell * 0.8 || (dd < 3.5 + cell * 0.5 && data[r * cols + c] / 10 > b.w + 1.5)) under[r * cols + c] = b.w;
+      // 桥身比 OSM 轮廓宽的地方：LiDAR 里的桥面会以地形的形式从桥边鼓出来（像一块块白色垫子），河道里的一律压回水面
+      else if (dd < 9 && opts.land && opts.land[r * cols + c] === 3 && data[r * cols + c] / 10 > b.w + 1.5) under[r * cols + c] = b.w;
+    }
+  }
+  // —— 第一遍：每格的高度、是不是水、是不是树 / 远处的楼 ——
+  // cls：0 地面，2 树（换成树冠模型），3 建筑范围外的楼（换成楼块）
+  const Hh = new Float32Array(n), cls = new Uint8Array(n), RG = new Float32Array(n);
+  const inSkip = (x, z) => opts.skip && x > opts.skip.x0 && x < opts.skip.x1 && z > opts.skip.z0 && z < opts.skip.z1;
+  const flatTol = cell < 5 ? 0.3 : 1.0, flatNeed = cell < 5 ? 3 : 2;
+  for (let r = 0, i = 0; r < rows; r++) for (let c = 0; c < cols; c++, i++) {
+    const x = x0 + (c + 0.5) * cell, z = z0 + (r + 0.5) * cell, d2 = x * x + z * z;
+    let h = data[i] / 10;
+    if (d2 < opts.minDist ** 2) h = Math.min(h, opts.floor);   // 身边 15 米内的栏杆、灯柱不画；在楼里时去掉这栋楼自己
+    const ub = under[i];
+    const v0 = data[i];
+    let isW = !isNaN(ub) ? (waterH !== null && Math.abs(ub - waterH) < 1.2)
+      : level ? (bigW[i] || (inLv(v0) && [i - 1, i + 1, i - cols, i + cols].some(j => j >= 0 && j < n && bigW[j]))) && d2 > opts.minDist ** 2
+      : h < 2.2;
+    // OSM 河道范围里（不在桥下）一律是水：LiDAR 扫到的停泊船只、浮码头会在河面上鼓出一块块"小岛"
+    // 湖、池塘（OSM 水面但明显高过河面，比如海拔 17 米的 Serpentine）：也画成水，水位用 LiDAR 自己的高度，不压到河面
+    let lake = false;
+    if (!isW && isNaN(ub) && waterH !== null && opts.land && opts.land[i] === 3 && d2 > opts.minDist ** 2) isW = true;   // 河：身边（桥面）不算
+    if (!isW && isNaN(ub) && opts.land && opts.land[i] === 5) { isW = true; lake = true; }   // 湖：站在水边时脚下就是水
+    if (!isNaN(ub)) h = isW ? waterH : ub;
+    const bn = opts.ben;                     // 大本钟单独建模：地形里它那根 LiDAR 柱子压平
+    if (bn && Math.abs(x - bn.x) < bn.side / 2 + 10 && Math.abs(z + bn.y) < bn.side / 2 + 10) h = Math.min(h, bn.ground + 22);   // LiDAR 在塔周围糊出 ~25 米宽的一片
+    else if (isW && level && !lake) h = waterH;
+    Hh[i] = h; wat[i] = isW ? 1 : 0; if (isW) waterAnim = true;
+    // 起伏：和上下左右邻格的最大高差。树冠凹凸不平，桥面、堤岸、屋顶是平的
+    let rough = 0, flatN = 0;
+    for (const j of [i - 1, i + 1, i - cols, i + cols]) if (j >= 0 && j < n) {
+      const dd = Math.abs(data[j] - data[i]) / 10;
+      rough = Math.max(rough, dd); if (dd <= flatTol) flatN++;
+    }
+    RG[i] = rough;
+    // 身边 30 米：栏杆、矮墙不算树；但明显高出地面又凹凸不平的（树冠）照样换成树，不然会画成一根根绿色尖刺
+    const nearTree = d2 >= opts.minDist ** 2 && h - base[i] > 3 && rough > 0.6;
+    if (isW || !isNaN(ub) || (d2 < 30 * 30 && !nearTree) || inSkip(x, z)) continue;
+    const rel = h - base[i];
+    const inZone = x > ZONE.x0 && x < ZONE.x1 && z > ZONE.z0 && z < ZONE.z1;
+    if (inZone) { if (rel > 2.5 && rough > 0.45) cls[i] = opts.bmask && opts.bmask[i] ? 4 : 2; }   // 4：贴着楼的树冠/杂物，压回地面但不画树       // 建筑已单独建模：剩下高出地面的基本是树
+    else if (rel > 4) cls[i] = (rel >= 22 || flatN >= flatNeed) ? 3 : 2;   // 平顶的是楼，凹凸的是树
+  }
+  // 树和楼下面的地面：从周围的地面"渗"进去（比 15 格最小值更贴合坡地）
+  const G = new Float32Array(n);
+  for (let i = 0; i < n; i++) G[i] = cls[i] ? base[i] : Hh[i];
+  const G2 = new Float32Array(n);
+  for (let it = 0; it < 30; it++) {
+    for (let r = 0, i = 0; r < rows; r++) for (let c = 0; c < cols; c++, i++) {
+      if (!cls[i]) { G2[i] = G[i]; continue; }
+      let sum = 0, k = 0;
+      if (c > 0) { sum += G[i - 1]; k++; } if (c < cols - 1) { sum += G[i + 1]; k++; }
+      if (r > 0) { sum += G[i - cols]; k++; } if (r < rows - 1) { sum += G[i + cols]; k++; }
+      G2[i] = Math.max(base[i], sum / k);
+    }
+    G.set(G2);
+  }
+  // 玩具风：地面不要 LiDAR 扫到的车、栏杆、公交站这些小起伏，用"开运算"得到的裸地面再抹平两遍
+  let Bs = null;
+  if (TOY) {
+    Bs = Float32Array.from(base); const t = new Float32Array(n);
+    for (let it = 0; it < 3; it++) {
+      for (let r = 0, i = 0; r < rows; r++) for (let c = 0; c < cols; c++, i++) {
+        let sum = 0, k = 0;
+        for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+          const rr = r + dr, cc = c + dc; if (rr < 0 || cc < 0 || rr >= rows || cc >= cols) continue;
+          const j = rr * cols + cc; if (wat[j]) continue; sum += Bs[j]; k++;
+        }
+        t[i] = k ? sum / k : Bs[i];
+      }
+      Bs.set(t);
+    }
+  }
+  // —— 第二遍：地形顶点 ——
+  for (let r = 0, i = 0; r < rows; r++) for (let c = 0; c < cols; c++, i++) {
+    const x = x0 + (c + 0.5) * cell, z = z0 + (r + 0.5) * cell, d2 = x * x + z * z;
+    let h = cls[i] ? Math.min(Hh[i], G[i]) : Hh[i];
+    if (Bs && !wat[i] && isNaN(under[i])) h = Math.min(Hh[i], Bs[i]);
+    pos[i * 3] = x; pos[i * 3 + 1] = h - d2 / (2 * R) * (1 - K); pos[i * 3 + 2] = z;
+    const inZone = x > ZONE.x0 && x < ZONE.x1 && z > ZONE.z0 && z < ZONE.z1;
+    let [cr, cg, cb] = cls[i] === 2 && !TOY ? [0.30, 0.36, 0.22] : cls[i] === 3 ? [0.43, 0.42, 0.40] : colorFor(h, h - base[i], inZone, RG[i]);
+    // 公园、草地、树林（OSM）：地面涂成草绿，不再是一块灰
+    const L = opts.land && opts.land[i] !== 3 ? opts.land[i] : 0;
+    if (L && !cls[i] && h >= 2.2) {
+      const v = MAP ? 1 : 0.92 + 0.16 * hash2(r * 0.37, c * 0.53);       // 一点点深浅，不至于像一块绿布（地图风不要）
+      [cr, cg, cb] = MAP ? (L === 2 ? [0.70 * v, 0.88 * v, 0.76 * v] : [0.77 * v, 0.92 * v, 0.82 * v])
+                   : TOY ? (L === 2 ? [0.36 * v, 0.58 * v, 0.24 * v] : [0.52 * v, 0.74 * v, 0.30 * v])
+                         : L === 2 ? [0.20 * v, 0.29 * v, 0.17 * v] : [0.33 * v, 0.44 * v, 0.22 * v];
+    }
+    // 脚下 40 米内高出来的是桥栏杆、灯柱、堤岸墙，不是树：用石材色
+    if (d2 < 1600 && h >= 2.2 && h - base[i] > 1 && !L) [cr, cg, cb] = [0.52, 0.50, 0.47];
+    if (!isNaN(under[i]) && !wat[i]) [cr, cg, cb] = [0.30, 0.29, 0.28];
+    // 玩具风：挨着水的那一圈是浅色石头河堤
+    if (TOY && !wat[i] && [i - 1, i + 1, i - cols, i + cols].some(j => j >= 0 && j < n && wat[j])) [cr, cg, cb] = MAP ? [0.88, 0.88, 0.87] : [0.90, 0.86, 0.76];
+    col[i * 3] = cr; col[i * 3 + 1] = cg; col[i * 3 + 2] = cb;
+  }
+  const extras = buildTreesAndBlocks({ rows, cols, cell, x0, z0, n, Hh, G, cls, bmask: opts.bmask });
+  const idx = [];
+  for (let r = 0; r < rows - 1; r++) for (let c = 0; c < cols - 1; c++) {
+    if (opts.skip) {
+      const x = x0 + (c + 1) * cell, z = z0 + (r + 1) * cell;
+      if (x > opts.skip.x0 && x < opts.skip.x1 && z > opts.skip.z0 && z < opts.skip.z1) continue;
+    }
+    const a = r * cols + c, b = a + 1, d = a + cols, e = d + 1;
+    idx.push(a, d, b, b, d, e);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setAttribute('water', new THREE.BufferAttribute(wat, 1));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  const m = new THREE.Mesh(g, terrainMaterial());
+  m.castShadow = true; m.receiveShadow = true;
+  m.add(extras);
+  // 只有水面的那一层（共用顶点和水面着色器）：实景模式下把它叠在 Google 三维的河面上
+  const wIdx = [];
+  for (let k = 0; k < idx.length; k += 3) if (wat[idx[k]] && wat[idx[k + 1]] && wat[idx[k + 2]]) wIdx.push(idx[k], idx[k + 1], idx[k + 2]);
+  if (wIdx.length) {
+    const gw = new THREE.BufferGeometry();
+    for (const a of ['position', 'normal', 'color', 'water']) gw.setAttribute(a, g.attributes[a]);
+    gw.setIndex(wIdx);
+    m.userData.waterMesh = new THREE.Mesh(gw, terrainMaterial());
+  }
+  // 某一点如果是水面，返回水面高度；否则 NaN（实景模式按 OSM 轮廓铺水时用来定水位）
+  m.userData.wAt = (x, z) => {
+    const c = Math.round((x - x0) / cell - 0.5), r = Math.round((z - z0) / cell - 0.5);
+    if (c < 0 || r < 0 || c >= cols || r >= rows) return NaN;
+    const i = r * cols + c; return wat[i] ? pos[i * 3 + 1] : NaN;
+  };
+  // 任意一点的地面高度（双线性插值），给街道、车辆贴地用；水面和网格外返回 NaN
+  m.userData.hAt = (x, z) => {
+    const fc = (x - x0) / cell - 0.5, fr = (z - z0) / cell - 0.5, c = Math.floor(fc), r = Math.floor(fr);
+    if (c < 0 || r < 0 || c >= cols - 1 || r >= rows - 1) return NaN;
+    const a = r * cols + c;
+    if (wat[a] || wat[a + 1] || wat[a + cols] || wat[a + cols + 1]) return NaN;
+    const u = fc - c, v = fr - r, y = k => pos[k * 3 + 1];
+    return (y(a) * (1 - u) + y(a + 1) * u) * (1 - v) + (y(a + cols) * (1 - u) + y(a + cols + 1) * u) * v;
+  };
+  return m;
+}
+
+// —— 树（圆树冠 + 树干）和建筑范围外的楼块 ——
+const hash2 = (a, b) => { const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x); };
+function buildTreesAndBlocks({ rows, cols, cell, x0, z0, n, Hh, G, cls, bmask }) {
+  // 离楼最近的距离（米，最多查 10 米）：树冠不许伸进墙里
+  const wallDist = (x, z) => {
+    if (!bmask) return Infinity;
+    const c0 = Math.floor((x - x0) / cell), r0 = Math.floor((z - z0) / cell), k = Math.ceil(10 / cell);
+    let best = Infinity;
+    for (let dr = -k; dr <= k; dr++) for (let dc = -k; dc <= k; dc++) {
+      const rr = r0 + dr, cc = c0 + dc; if (rr < 0 || cc < 0 || rr >= rows || cc >= cols || !bmask[rr * cols + cc]) continue;
+      best = Math.min(best, Math.max(0, Math.hypot(dr, dc) * cell - cell * 0.7));
+    }
+    return best;
+  };
+  const group = new THREE.Group();
+  const drop = (x, z) => (x * x + z * z) / (2 * R) * (1 - K);
+  // 树：树冠格子里的局部最高点 = 一棵树
+  const win = cell < 5 ? 2 : 1, trees = [];
+  for (let r = 0, i = 0; r < rows; r++) for (let c = 0; c < cols; c++, i++) {
+    if (cls[i] !== 2) continue;
+    const h = Hh[i]; let top = true;
+    for (let dr = -win; dr <= win && top; dr++) for (let dc = -win; dc <= win; dc++) {
+      const rr = r + dr, cc = c + dc; if (rr < 0 || cc < 0 || rr >= rows || cc >= cols || (!dr && !dc)) continue;
+      const j = rr * cols + cc;
+      if (cls[j] === 2 && (Hh[j] > h || (Hh[j] === h && j < i))) { top = false; break; }
+    }
+    if (!top) continue;
+    const th = h - G[i];
+    if (th < 3) continue;
+    const x = x0 + (c + 0.5) * cell, z = z0 + (r + 0.5) * cell;
+    const fx = CAMFIX[spot.id] || {};
+    if (Math.hypot(x - (fx.dx || 0), z - (fx.dz || 0)) < 25) continue;   // 镜头跟前的树不画，不然一开场就是满屏树冠
+    trees.push([x, z, G[i] - drop(x, z), th, hash2(x, z)]);
+  }
+  if (trees.length) {
+    const nearTrees = cell < 5;
+    // 近处的树按伦敦悬铃木画：浅色斑驳的树干、两根斜伸的大枝、几团叠在一起的树冠
+    const LOB = nearTrees && !TOY ? 3 : 1, TR = nearTrees && !TOY ? 3 : 1;   // 远处的树：一团树冠 + 一根树干（够用，也省）
+    // 玩具风：一棵树一个圆圆的多面体树冠（棒棒糖树），面是平的
+    const crownGeo = TOY ? new THREE.IcosahedronGeometry(1, nearTrees ? 1 : 0) : nearTrees ? new THREE.IcosahedronGeometry(1, 0) : new THREE.OctahedronGeometry(1, 0);
+    const crown = new THREE.InstancedMesh(crownGeo, new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: TOY }), trees.length * LOB);
+    const trunk = new THREE.InstancedMesh(TOY ? new THREE.CylinderGeometry(0.22, 0.3, 1, 6) : new THREE.CylinderGeometry(0.16, 0.3, 1, nearTrees ? 4 : 3, 1, true), new THREE.MeshLambertMaterial({ color: 0xffffff }), trees.length * TR);
+    const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), P = new THREE.Vector3(), C = new THREE.Color();
+    const Y = new THREE.Vector3(0, 1, 0), Ax = new THREE.Vector3();
+    trees.forEach(([x, z, y, th, rn], k) => {
+      let rad_ = TOY ? Math.max(1.8, Math.min(nearTrees ? 3.6 : 6, th * 0.28)) : nearTrees ? Math.max(1.8, Math.min(6.5, th * 0.34)) : Math.max(3, Math.min(8, th * 0.42));
+      if (!TOY && bmask) {   // 写实模型：树冠（中间一团 + 往外偏半径一半的几团）整体不超过到墙的距离；贴墙的树不画
+        const wd = wallDist(x, z), lim = (wd - 0.3) / 1.35;
+        if (lim < 2.2) { for (let j = 0; j < LOB; j++) crown.setMatrixAt(k * LOB + j, M.makeScale(0, 0, 0)); for (let j = 0; j < TR; j++) trunk.setMatrixAt(k * TR + j, M.makeScale(0, 0, 0)); return; }
+        rad_ = Math.min(rad_, lim);
+      }
+      if (TOY && bmask) { const wd = wallDist(x, z); if (wd < 1.2) { crown.setMatrixAt(k * LOB, M.makeScale(0, 0, 0)); trunk.setMatrixAt(k * TR, M.makeScale(0, 0, 0)); return; } rad_ = Math.min(rad_, wd - 0.2); }
+      const cy = TOY ? y + Math.min(th, rad_ * 2 + 3.2) - rad_ : y + th - rad_ * 0.85;
+      Q.setFromAxisAngle(Y, rn * 6.28);
+      // 伦敦的树：深绿到橄榄绿，混一些偏黄的
+      if (MAP) C.setRGB(0.55, 0.78, 0.57);
+      else if (TOY) C.setRGB(0.40 + 0.16 * rn, 0.62 + 0.10 * hash2(rn, 3), 0.20 + 0.06 * rn);
+      else C.setRGB(0.17 + 0.10 * rn, 0.26 + 0.08 * hash2(rn, 3), 0.12 + 0.04 * rn);
+      // 四团树冠：顶上一团，三团往外、略低
+      for (let j = 0; j < LOB; j++) {
+        const r2 = hash2(rn * 7 + j, j * 3.1), a = rn * 6.28 + j * 2.09 + r2;
+        const off = j ? rad_ * 0.5 : 0, sc = LOB === 1 ? rad_ : rad_ * (j ? 0.66 + 0.15 * r2 : 0.8);
+        crown.setMatrixAt(k * LOB + j, M.compose(P.set(x + Math.cos(a) * off, cy + (j ? -rad_ * 0.15 - 0.3 * r2 * rad_ : TOY ? 0 : rad_ * 0.2), z + Math.sin(a) * off), Q, S.set(sc, sc * (TOY ? 1.05 : 0.82), sc)));
+        const v = MAP ? 0.95 + 0.1 * r2 : 0.86 + 0.24 * r2;
+        crown.setColorAt(k * LOB + j, new THREE.Color(C.r * v, C.g * v, C.b * v));
+      }
+      // 树干：灰褐带一点黄（悬铃木掉皮的斑驳色）
+      const bark = MAP ? new THREE.Color(0.66, 0.60, 0.54) : TOY ? new THREE.Color(0.52 + 0.08 * rn, 0.38, 0.24) : new THREE.Color(0.42 + 0.12 * rn, 0.39 + 0.08 * rn, 0.31);
+      const tH = Math.max(0.5, cy - y);
+      trunk.setMatrixAt(k * TR, M.compose(P.set(x, y + tH / 2, z), Q.identity(), S.set(1, tH, 1)));
+      trunk.setColorAt(k * TR, bark);
+      if (nearTrees && !TOY) for (const j of [1, 2]) {           // 两根大枝从树干上部斜着伸进树冠
+        const a = rn * 6.28 + j * 2.6, L = rad_ * 0.8;
+        Ax.set(Math.sin(a), 0, -Math.cos(a));
+        const qq = new THREE.Quaternion().setFromAxisAngle(Ax, (j === 1 ? 1 : -1) * 0.7);
+        trunk.setMatrixAt(k * 3 + j, M.compose(P.set(x + Math.cos(a) * L * 0.3, y + tH * 0.8 + L * 0.35, z + Math.sin(a) * L * 0.3), qq, S.set(0.55, L, 0.55)));
+        trunk.setColorAt(k * 3 + j, bark);
+      }
+    });
+    crown.castShadow = nearTrees; crown.receiveShadow = true;
+    group.add(crown);
+    group.add(trunk);
+  }
+  // 楼块：每格一个柱体，楼顶绝对高度取整到 3 米（一层）；同一行里等高的格子合并成一长条（三角形少一个数量级）
+  const Pp = [], Cc = [], Ii = [];
+  const T = new Float32Array(n), B = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    B[i] = Math.floor(G[i] / 3) * 3 - 3;                                  // 墙脚埋进地面一点
+    if (cls[i] === 3) T[i] = Math.max(B[i] + 6, Math.round(Hh[i] / 3) * 3);
+  }
+  const PAL = [[0.64, 0.55, 0.40], [0.56, 0.31, 0.22], [0.80, 0.77, 0.69], [0.86, 0.84, 0.79], [0.58, 0.58, 0.56], [0.30, 0.37, 0.43]];
+  const look = (x, z, v) => {
+    const rn = hash2(Math.floor(x / 40), Math.floor(z / 40));             // 同一街区一个样子
+    const kind = v < 14 ? 0 : v < 45 ? 1 : 2;
+    return [kind, rn, kind === 2 ? (rn < 0.6 ? PAL[5] : PAL[2]) : PAL[Math.floor(rn * 5)]];
+  };
+  const quad = (a, b2, c2, d, col, info) => { for (const p of [a, b2, c2, a, c2, d]) { Pp.push(...p); Cc.push(...col); Ii.push(...info); } };
+  const nb = j => T[j] || B[j];
+  const dr = (x, z) => drop(x, z);
+  // 屋顶 + 南北向的墙：按行扫，等高连成一段
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols;) {
+      const i = r * cols + c, t = T[i];
+      if (!t) { c++; continue; }
+      let e = c + 1; while (e < cols && T[r * cols + e] === t && e - c < 24) e++;
+      const xa = x0 + c * cell, xb = x0 + e * cell, za = z0 + r * cell, zb = za + cell, xm = (xa + xb) / 2, zm = (za + zb) / 2, d = dr(xm, zm);
+      const [kind, rn, wall] = look(xm, zm, t - B[i]), info = [B[i] - d, kind, rn];
+      quad([xa, t - d, za], [xa, t - d, zb], [xb, t - d, zb], [xb, t - d, za], [0.36, 0.36, 0.37], info);
+      c = e;
+    }
+  }
+  // 墙：每条边只在比邻格高时画；同一行 / 列里底和顶都一样的连成一段
+  const walls = (vertical) => {
+    const L1 = vertical ? cols : rows, L2 = vertical ? rows : cols;
+    for (let a1 = 0; a1 < L1; a1++) for (const side of [-1, 1]) {
+      for (let a2 = 0; a2 < L2;) {
+        const idx = k => vertical ? k * cols + a1 : a1 * cols + k;
+        const nbr = k => { const o = vertical ? a1 + side : a1 + side; if (o < 0 || o >= L1) return -1; return vertical ? k * cols + o : o * cols + k; };
+        const i = idx(a2), t = T[i], j = nbr(a2), lo = j < 0 ? B[i] : nb(j);
+        if (!t || lo >= t) { a2++; continue; }
+        let e = a2 + 1;
+        while (e < L2 && e - a2 < 24) { const i2 = idx(e), j2 = nbr(e); if (T[i2] !== t || (j2 < 0 ? B[i2] : nb(j2)) !== lo) break; e++; }
+        // vertical=true：x 固定（东西两侧的墙），沿 z 延伸
+        let P;
+        if (vertical) {
+          const x = x0 + (a1 + (side > 0 ? 1 : 0)) * cell, za = z0 + a2 * cell, zb = z0 + e * cell, d = dr(x, (za + zb) / 2);
+          P = side > 0 ? [[x, lo - d, zb], [x, lo - d, za], [x, t - d, za], [x, t - d, zb]] : [[x, lo - d, za], [x, lo - d, zb], [x, t - d, zb], [x, t - d, za]];
+        } else {
+          const z = z0 + (a1 + (side > 0 ? 1 : 0)) * cell, xa = x0 + a2 * cell, xb = x0 + e * cell, d = dr((xa + xb) / 2, z);
+          P = side > 0 ? [[xa, lo - d, z], [xb, lo - d, z], [xb, t - d, z], [xa, t - d, z]] : [[xb, lo - d, z], [xa, lo - d, z], [xa, t - d, z], [xb, t - d, z]];
+        }
+        const xm = (P[0][0] + P[1][0]) / 2, zm = (P[0][2] + P[1][2]) / 2;
+        const [kind, rn, wall] = look(xm, zm, t - B[i]);
+        quad(P[0], P[1], P[2], P[3], wall, [B[i] - dr(xm, zm), kind, rn]);
+        a2 = e;
+      }
+    }
+  };
+  walls(true); walls(false);
+  if (Pp.length) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(Pp, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(Cc, 3));
+    g.setAttribute('binfo', new THREE.Float32BufferAttribute(Ii, 3));
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(g, facadeMaterial());
+    m.castShadow = false; m.receiveShadow = true;               // 都在建筑范围外（>1 公里），不进阴影贴图
+    group.add(m);
+  }
+  group.userData.stats = { trees: trees.length, blocks: Pp.length / 18 };
+  return group;
+}
+
+async function loadSpot() {
+  document.getElementById('loading').style.display = 'grid';
+  terrain.forEach(m => { scene.remove(m); m.traverse(o => o.geometry && o.geometry.dispose()); });
+  let bridgeGroup = null;
+  if (ground) scene.remove(ground);
+  const meta = IDX[spot.id];
+  waterAnim = false;
+  const [buf, bld, lbuf] = await Promise.all([
+    fetch(`mesh/${spot.id}.bin`).then(r => r.arrayBuffer()),
+    fetch(`mesh/${spot.id}_bld.json`).then(r => r.ok ? r.json() : null).catch(() => null),
+    fetch(`mesh/${spot.id}.ground.bin`).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null)]);
+  await lampReady;
+  const land = (o, k) => lbuf && lbuf.byteLength >= o + k ? new Uint8Array(lbuf, o, k) : null;   // 地面类型：1 草地，2 树林
+  const bridges = (bld && bld.bridges || []).map(b => {
+    // 桥面轮廓有的点量到了桥上方的东西（Tower Bridge 两塔之间那一边量到的是 40 米高的空中步道，桥面才 12 米），
+    // 三角化以后会拉出几百米长的斜墙：比这座桥的中位高度高出 4 米以上的点，用两边正常的点线性插值
+    const ring = b.ring.map(r => r.slice()), n = ring.length;
+    const hs = ring.map(r => r[2]).sort((p, q) => p - q), med = hs[n >> 1];
+    const bad = ring.map(r => r[2] > med + 4);
+    if (bad.some(Boolean) && !bad.every(Boolean)) for (let i = 0; i < n; i++) {
+      if (!bad[i]) continue;
+      let a = i, c = i, da = 0, dc = 0;
+      while (bad[a]) { a = (a + n - 1) % n; da++; }
+      while (bad[c]) { c = (c + 1) % n; dc++; }
+      ring[i][2] = ring[a][2] + (ring[c][2] - ring[a][2]) * da / (da + dc);
+    }
+    b = { ...b, ring };
+    const poly = b.ring.map(([x, y]) => [x, -y]);
+    const xs = poly.map(p => p[0]), zs = poly.map(p => p[1]);
+    return { ...b, poly, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+  });
+  const nN = meta.near.rows * meta.near.cols;
+  const near = new Int16Array(buf, 0, nN), far = new Int16Array(buf, nN * 2);
+  eye = spot.eye;
+  const nm = meta.near, inset = 4 * nm.cell;
+  const skip = { x0: nm.x0 + inset, x1: nm.x0 + nm.cols * nm.cell - inset, z0: nm.z0 + inset, z1: nm.z0 + nm.rows * nm.cell - inset };
+  const inBuilding = meta.minDist > 0;   // Sky Garden 这类：像站在落地窗前，脚下这栋楼压到街面
+  const nF = meta.far.rows * meta.far.cols;
+  // 有简化模型的地标：远处网格里它那一团 LiDAR 尖刺压回地面，免得和模型叠在一起
+  const LM_R = { shard: 45, gherkin: 35, walkie: 40, pauls: 95, eye: 70, ben: 25, bt: 22, canary: 220, battersea: 110, wembley: 170, towerbridge: 60 };
+  const lmSpots = (spot.landmarks || []).filter(l => LM_R[l.kind] && !(l.kind === 'ben' && bld && bld.ben)).map(l => {
+    const d = dirFrom(l.az, 0); return { x: d.x * l.dist, z: d.z * l.dist, r: LM_R[l.kind], h: Math.round(l.base * 10) };
+  });
+  const flatten = (gm, arr) => {
+    for (const p of lmSpots) {
+      const c0 = Math.floor((p.x - p.r - gm.x0) / gm.cell), c1 = Math.ceil((p.x + p.r - gm.x0) / gm.cell);
+      const r0 = Math.floor((p.z - p.r - gm.z0) / gm.cell), r1 = Math.ceil((p.z + p.r - gm.z0) / gm.cell);
+      for (let r = Math.max(0, r0); r <= Math.min(gm.rows - 1, r1); r++) for (let c = Math.max(0, c0); c <= Math.min(gm.cols - 1, c1); c++) {
+        const x = gm.x0 + (c + 0.5) * gm.cell - p.x, z = gm.z0 + (r + 0.5) * gm.cell - p.z;
+        if (x * x + z * z < p.r * p.r) arr[r * gm.cols + c] = Math.min(arr[r * gm.cols + c], Math.max(p.h, 20));
+      }
+    }
+  };
+  const nm0 = meta.near, inZoneOrNear = p => (p.x > ZONE.x0 && p.x < ZONE.x1 && p.z > ZONE.z0 && p.z < ZONE.z1) ||
+    (p.x > nm0.x0 && p.x < nm0.x0 + nm0.cols * nm0.cell && p.z > nm0.z0 && p.z < nm0.z0 + nm0.rows * nm0.cell);
+  for (let k = lmSpots.length - 1; k >= 0; k--) if (inZoneOrNear(lmSpots[k])) lmSpots.splice(k, 1);
+  flatten(meta.far, far);
+  // 玩具风：楼顶上的凸起（机房、栏杆）不要当成树画：建筑轮廓范围里不种树
+  let bmask = null;
+  if (bld) {   // 楼的轮廓栅格：树冠不许伸进墙里（各种画风都要）；内院是洞，院子里的树照样画
+    const { rows, cols, cell, x0, z0 } = meta.near, cv = document.createElement('canvas'); cv.width = cols; cv.height = rows;
+    const cx = cv.getContext('2d'); cx.fillStyle = cx.strokeStyle = '#fff'; cx.lineWidth = 1.5;
+    const poly = (ring, holes = []) => {
+      cx.beginPath();
+      for (const rg of [ring, ...holes]) { for (let i = 0; i < rg.length; i += 2) cx[i ? 'lineTo' : 'moveTo']((rg[i] / 10 - x0) / cell, (-rg[i + 1] / 10 - z0) / cell); cx.closePath(); }
+      cx.fill('evenodd'); cx.stroke();
+    };
+    for (const b of bld.simple) poly(b[2], b[3] || []);
+    for (const b of bld.complex) if (b.ring) poly(b.ring, b.holes || []); else cx.fillRect((b.x0 / 10 - x0) / cell, (-b.y0 / 10 - z0) / cell, b.w * (b.s || 2) / cell, b.h * (b.s || 2) / cell);
+    const px = cx.getImageData(0, 0, cols, rows).data; bmask = new Uint8Array(rows * cols);
+    for (let i = 0; i < bmask.length; i++) bmask[i] = px[i * 4 + 3] > 60 ? 1 : 0;
+    // 不外扩的轮廓（1 米一格），给"墙外是不是紧贴着别的楼""车是不是停进了楼里"用
+    const SC = 2, cv2 = document.createElement('canvas'); cv2.width = cols * SC; cv2.height = rows * SC;
+    const c2 = cv2.getContext('2d'); c2.fillStyle = '#fff';
+    const fillP = ring => { c2.beginPath(); for (let i = 0; i < ring.length; i += 2) c2[i ? 'lineTo' : 'moveTo']((ring[i] / 10 - x0) / cell * SC, (-ring[i + 1] / 10 - z0) / cell * SC); c2.closePath(); c2.fill(); };
+    for (const b of bld.simple) fillP(b[2]);
+    for (const b of bld.complex) if (b.ring) fillP(b.ring); else c2.fillRect((b.x0 / 10 - x0) / cell * SC, (-b.y0 / 10 - z0) / cell * SC, b.w * (b.s || 2) / cell * SC, b.h * (b.s || 2) / cell * SC);
+    const sp = c2.getImageData(0, 0, cols * SC, rows * SC).data, W2 = cols * SC, H2 = rows * SC;
+    bld.solidAt = (x, z) => { const c = Math.floor((x - x0) / cell * SC), r = Math.floor((z - z0) / cell * SC); return c >= 0 && r >= 0 && c < W2 && r < H2 && sp[(r * W2 + c) * 4 + 3] > 128; };
+  }
+  terrain = [buildGrid(meta.near, near, { bmask, minDist: inBuilding ? meta.minDist : 15, floor: inBuilding ? 15 : eye - 1.6, bridges, ben: bld && bld.ben, land: land(0, nN) }),
+             buildGrid(meta.far, far, { skip, minDist: 0, bridges, ben: bld && bld.ben, land: land(nN, nF) })];
+  let off = (nN + nF) * 2, loff = nN + nF;
+  for (const em of meta.extra || []) {                 // 比如窗户朝的方向
+    const k = em.rows * em.cols;
+    flatten(em, new Int16Array(buf, off, k));
+    terrain.push(buildGrid(em, new Int16Array(buf, off, k), { minDist: 0, bridges, ben: bld && bld.ben, land: land(loff, k) }));
+    off += k * 2; loff += k;
+  }
+  // 地形范围之外：一块平地延伸到地平线
+  const sorted = Array.from(far).sort((a, b) => a - b), g0 = sorted[Math.floor(sorted.length * 0.3)] / 10;
+  ground = new THREE.Mesh(new THREE.PlaneGeometry(160000, 160000), new THREE.MeshLambertMaterial({ color: 0x5c5850 }));
+  ground.rotation.x = -Math.PI / 2; ground.position.y = g0 - 4; ground.receiveShadow = true;
+  ground.visible = false;   // 地形以外的远处地面交给天空着色器画，颜色才能和地平线的天色接上
+  terrain.push(buildLandmarks(spot.landmarks, { near: meta.near, hasBen: !!(bld && bld.ben) }));
+  scene.add(...terrain, ground);
+  if (buildingsGroup) { scene.remove(buildingsGroup); buildingsGroup.traverse(o => o.geometry && o.geometry.dispose()); buildingsGroup = null; }
+  try {
+    clearR = inBuilding ? 55 : 0;
+    if (bld && !PHOTO) { buildingsGroup = buildBuildings(bld); buildingsGroup.add(bridgeGroup = buildBridges(bridges)); scene.add(buildingsGroup); }
+  } catch (e) { console.warn('建筑模型加载失败', e); }
+  camera.position.set(0, eye, 0);
+  mini = null; buildMinimap(bld, meta.near, land(0, nN));
+  // 站在桥上的观景点：镜头就放在桥中线上（数据里的位置），高度 = 桥面 + 1.6 米；桥面高度取朝日落那一侧栏杆处的桥面
+  // 数据里的点可能正好落在桥的轮廓线外一点（Millennium、Albert 差不到 1 米）：6 米内最近的那座桥都算
+  const onBridge = bridges.filter(b => b.ring.some(r => r[3])).map(b => [b, polyDist(b.poly, 0, 0)])
+    .filter(([, dd]) => dd < 6).sort((a, b) => a[1] - b[1]).map(x => x[0])[0];
+  if (onBridge && !inBuilding) {
+    // 往两边各打一条射线找到两侧桥边（数据里的点不一定在中线上），再往朝太阳（西南）那一侧挪一点
+    const d = dirFrom(250, 0); d.y = 0; d.normalize();
+    const Rg = onBridge.ring;
+    // 从桥面里离原点最近的一点出发找两侧桥边
+    let O = [0, 0];
+    if (polyDist(onBridge.poly, 0, 0) > 0) {
+      search: for (let rr = 0.5; rr <= 8; rr += 0.5) for (let k = 0; k < 24; k++) {
+        const a = k / 24 * Math.PI * 2, x = Math.cos(a) * rr, z = Math.sin(a) * rr;
+        if (polyDist(onBridge.poly, x, z) === 0) { O = [x, z]; break search; }
+      }
+    }
+    const P = onBridge.poly.map(([x, z]) => [x - O[0], z - O[1]]);
+    const edge = sg => {
+      let tBest = Infinity, hBest = null;
+      for (let i = 0; i < P.length; i++) {
+        const [ax, az] = P[i], [bx, bz] = P[(i + 1) % P.length];
+        const ex = bx - ax, ez = bz - az, dx = d.x * sg, dz = d.z * sg, den = dx * ez - dz * ex;
+        if (Math.abs(den) < 1e-9) continue;
+        const t = (ax * ez - az * ex) / den, u = (ax * dz - az * dx) / den;
+        if (t > 0 && u >= 0 && u <= 1 && t < tBest) { tBest = t; hBest = Rg[i][2] + (Rg[(i + 1) % P.length][2] - Rg[i][2]) * u; }
+      }
+      return [tBest, hBest];
+    };
+    const [t1, h1] = edge(1), [t2, h2] = edge(-1);
+    if (t1 < 60 && t2 < 60) {
+      const mid = (t1 - t2) / 2, k = Math.max(mid, t1 - 1.2);   // 离朝太阳那侧栏杆 1.2 米（窄的步行桥就站中线）；镜头附近的栏杆会变半透明，不挡视线
+      eye = h1 + 0.15 + 1.6;
+      camera.position.set(O[0] + d.x * k, eye, O[1] + d.z * k);
+    } else if (t1 < 60) { eye = h1 + 0.15 + 1.6; camera.position.set(O[0], eye, O[1]); }
+    // 窄的步行桥（Golden Jubilee 约 4.7 米宽）站中线，两边栏杆都贴着镜头：透明的范围放大、透得更多
+    const narrow = t1 < 60 && t2 < 60 && t1 + t2 < 8;
+    if (bridgeGroup) bridgeGroup.traverse(o => { if (o.isMesh) [].concat(o.material).forEach(m => narrow ? addFade(m, 7, 16, .1) : addFade(m)); });
+  }
+  { const fx = CAMFIX[spot.id];
+    if (fx && (fx.dx || fx.dz)) {
+      const x = camera.position.x + (fx.dx || 0), z = camera.position.z + (fx.dz || 0), g = terrain[0].userData.hAt(x, z);
+      camera.position.set(x, isFinite(g) ? g + 1.6 : camera.position.y, z); eye = camera.position.y;
+    } }
+  {   // 路：写实模型也画（以前只有玩具风画）；近处网格没有的地方用外圈地形的高度
+    const [T, RL] = await Promise.all(['toy', 'rail'].map(k => fetch(`mesh/${spot.id}.${k}.json`).then(r => r.ok ? r.json() : null).catch(() => null)));
+    const grids = terrain.filter(t => t.userData && t.userData.hAt);
+    const hAll = (x, z) => { for (const g of grids) { const h = g.userData.hAt(x, z); if (!isNaN(h)) return h; } return NaN; };
+    if (T || RL) { const st = buildStreets(T || { roads: [] }, hAll, bridgeGroup, camera.position, bld && bld.solidAt, RL); terrain.push(st); scene.add(st); }
+  }
+  document.getElementById('toWindow').style.display = 'none';   // 窗外按钮不要了：进来默认就朝着窗外
+  skyUniforms.eyeH.value = eye;
+  // 镜头旁边 16 米内的路灯会挡住画面：不画
+  if (buildingsGroup) buildingsGroup.traverse(o => {
+    const L = o.userData && o.userData.lamps; if (!L) return;
+    L.list.forEach(([x, , z], k) => { if (Math.hypot(x - camera.position.x, z - camera.position.z) < 16) L.hide(k); });   // 站在桥中线上：两边栏杆的路灯离镜头 10–15 米
+  });
+  if (PHOTO) await setupPhoto();   // 放在最后：自己的楼、桥、地标、街道都建好了才能一起藏起来
+  document.getElementById('loading').style.display = 'none';
+  if (EMBED && parent !== window) parent.postMessage('sunset-view-ready', '*');   // 只是一个"画好了"的信号，不带数据
+  renderer.shadowMap.needsUpdate = true;
+  setupDay(true);
+  loadClouds();
+}
+
+// —— 玩具风的街道：OSM 道路铺成沥青带，加路沿、中线、双黄线、斑马线；主路上停着红色双层巴士、黑色出租车和小汽车 ——
+function streetMat(layer, color) {
+  return new THREE.MeshLambertMaterial({ vertexColors: !color, color: color || 0xffffff, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -2 - 2 * layer, polygonOffsetUnits: -6 - 6 * layer });
+}
+function vehicleGeoms() {
+  const parts = (list) => mergeGeometries(list.map(([L, H, W, x, y, z, c]) => {
+    const g = new THREE.BoxGeometry(L, H, W).toNonIndexed(); g.translate(x, y + H / 2, z);
+    const k = g.attributes.position.count, cc = new Float32Array(k * 3);
+    for (let i = 0; i < k; i++) cc.set(c, i * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(cc, 3)); return g;
+  }));
+  const GL = [0.22, 0.30, 0.38], TY = [0.06, 0.06, 0.06], W = [1, 1, 1];
+  const wheels = (L, W2) => [[-L * 0.32, W2], [L * 0.32, W2], [-L * 0.32, -W2], [L * 0.32, -W2]].map(([x, z]) => [0.7, 0.7, 0.3, x, 0, z, TY]);
+  const RED = [0.82, 0.10, 0.08];
+  const bus = parts([[11.2, 1.25, 2.5, 0, 0.3, 0, RED], [10.6, 0.95, 2.54, 0, 1.55, 0, GL], [11.2, 0.4, 2.5, 0, 2.5, 0, RED],
+                     [10.9, 0.95, 2.54, 0, 2.9, 0, GL], [11.2, 0.5, 2.5, 0, 3.85, 0, RED], [0.1, 0.35, 1.6, 5.62, 3.5, 0, [1, 0.85, 0.3]], ...wheels(11.2, 1.1)]);
+  const CAB = [0.10, 0.10, 0.11];
+  const taxi = parts([[4.6, 0.85, 1.8, 0, 0.32, 0, CAB], [2.7, 0.75, 1.7, -0.25, 1.17, 0, GL], [2.5, 0.1, 1.6, -0.25, 1.92, 0, CAB],
+                      [0.25, 0.16, 0.5, 0.6, 2.02, 0, [1, 0.78, 0.2]], ...wheels(4.6, 0.8)]);
+  const car = parts([[4.3, 0.75, 1.8, 0, 0.32, 0, W], [2.3, 0.6, 1.62, -0.2, 1.07, 0, GL], [2.1, 0.08, 1.5, -0.2, 1.67, 0, W], ...wheels(4.3, 0.8)]);
+  return { bus, taxi, car };
+}
+function buildStreets(T, hAt, bridgeObj, cam, solidAt, RL) {
+  const group = new THREE.Group();
+  const LAY = [[], [], [], []], COL = [[], [], [], []];   // 0 步道 1 路沿 2 沥青 3 标线
+  const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), from = new THREE.Vector3();
+  const decks = []; if (bridgeObj) { bridgeObj.updateMatrixWorld(true); bridgeObj.traverse(o => { if (o.isMesh && !o.isInstancedMesh) decks.push(o); }); }
+  const deckAt = (x, z) => { ray.set(from.set(x, 150, z), down); const h = ray.intersectObjects(decks, false).find(h => h.face && Math.abs(h.face.normal.y) > 0.8); return h ? h.point.y : NaN; };
+  const resample = (xy, step) => {
+    const out = [[xy[0], xy[1], 0]];
+    for (let i = 2; i < xy.length; i += 2) {
+      const ax = xy[i - 2], az = xy[i - 1], bx = xy[i], bz = xy[i + 1], L = Math.hypot(bx - ax, bz - az), k = Math.max(1, Math.ceil(L / step));
+      const s0 = out[out.length - 1][2];
+      for (let j = 1; j <= k; j++) out.push([ax + (bx - ax) * j / k, az + (bz - az) * j / k, s0 + L * j / k]);
+    }
+    // 每点的左法线（相邻两段方向的平均）
+    for (let i = 0; i < out.length; i++) {
+      const a = out[Math.max(0, i - 1)], b = out[Math.min(out.length - 1, i + 1)];
+      let dx = b[0] - a[0], dz = b[1] - a[1]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+      out[i].push(dz, -dx);
+    }
+    return out;
+  };
+  const strip = (layer, pts, o0, o1, col, keep) => {
+    const P = LAY[layer], C = COL[layer];
+    for (let i = 0; i < pts.length - 1; i++) {
+      if (keep && !keep(pts[i][2])) continue;
+      const a = pts[i], b = pts[i + 1];
+      const q = [[a, o0], [a, o1], [b, o1], [b, o0]].map(([p, o]) => { const x = p[0] + p[3] * o, z = p[1] + p[4] * o; return [x, hAt(x, z) + 0.3 + 0.05 * layer, z]; });
+      if (q.some(v => isNaN(v[1]))) continue;
+      for (const k of [0, 1, 2, 0, 2, 3]) { P.push(...q[k]); C.push(...col); }
+    }
+  };
+  const ASPH = MAP ? [0.80, 0.84, 0.90] : TOY ? [0.27, 0.28, 0.31] : [0.29, 0.30, 0.32], KERB = MAP ? [0.97, 0.97, 0.97] : TOY ? [0.96, 0.95, 0.92] : [0.64, 0.63, 0.60], WHITE = TOY ? [0.97, 0.97, 0.95] : [0.78, 0.78, 0.76], YEL = TOY ? [0.96, 0.78, 0.18] : [0.72, 0.58, 0.16], PATH = MAP ? [0.91, 0.91, 0.90] : TOY ? [0.90, 0.88, 0.83] : [0.56, 0.54, 0.50];   // 写实：沥青中灰、人行道浅灰褐（对照实拍调过），不像玩具风那么亮
+  const cars = [];
+  let seed = 1; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (const [k, w, br, ow, xy] of T.roads) {
+    if (xy.length < 4) continue;
+    const pts = resample(xy, k === 4 ? 0.5 : k <= 2 ? 1.5 : 4);
+    const hw = w / 2;
+    if (!br) {
+      if (k === 3) strip(0, pts, -hw, hw, PATH);
+      else if (k === 4) strip(3, pts, -1.6, 1.6, WHITE, s => Math.floor(s / 0.5) % 2 === 0);
+      else {
+        strip(1, pts, -hw - 0.35, hw + 0.35, KERB);
+        strip(2, pts, -hw, hw, ASPH);
+        if (MAP) continue;                     // 地图风：只有路面，不画标线
+        if (k <= 1 && !ow) strip(3, pts, -0.08, 0.08, WHITE, s => Math.floor(s / 4.5) % 2 === 0);
+        if (k === 0) { strip(3, pts, hw - 0.55, hw - 0.4, WHITE); strip(3, pts, -hw + 0.4, -hw + 0.55, WHITE); }
+        if (k >= 1) for (const sg of [1, -1]) { strip(3, pts, sg * (hw - 0.3), sg * (hw - 0.2), YEL); strip(3, pts, sg * (hw - 0.48), sg * (hw - 0.38), YEL); }
+      }
+    }
+    // 车：主路和次干道上，靠左行驶
+    if (TOY && !MAP && (k <= 1 || (k === 2 && rnd() < 0.25))) {   // 车只在玩具风里放
+      const total = pts[pts.length - 1][2];
+      for (const dir of ow ? [1] : [1, -1]) {
+        for (let s = rnd() * 30; s < total - 3; s += 16 + rnd() * (k === 0 ? 30 : 60)) {
+          if (rnd() < 0.35) continue;
+          let i = 0; while (i < pts.length - 2 && pts[i + 1][2] < s) i++;
+          const p = pts[i], q2 = pts[i + 1], f = (s - p[2]) / ((q2[2] - p[2]) || 1);
+          const nx = p[3], nz = p[4];
+          const lane = ow ? (rnd() - 0.5) * Math.max(0, Math.min(w, 7) - 3.5) : dir * Math.min(w / 4, br ? 2.2 : 2.8);   // 左侧通行：顺着线走的车在左边
+          const x = p[0] + (q2[0] - p[0]) * f + nx * lane, z = p[1] + (q2[1] - p[1]) * f + nz * lane;
+          if (Math.hypot(x - cam.x, z - cam.z) < 9) continue;
+          if (cars.some(o => Math.hypot(o.x - x, o.z - z) < 7)) continue;       // 车和车不叠在一起（路口两条路交汇处）
+          if (solidAt && solidAt(x, z)) continue;                              // 不停进楼里
+          const y = br ? deckAt(x, z) : hAt(x, z);
+          if (isNaN(y)) continue;
+          const yaw = Math.atan2(-(q2[1] - p[1]) * dir, (q2[0] - p[0]) * dir);
+          const t = rnd(), type = k === 0 && t < 0.2 ? 'bus' : t < 0.42 ? 'taxi' : 'car';
+          cars.push({ type, x, y, z, yaw });
+        }
+      }
+    }
+  }
+  // —— 铁路：铁路用地铺碎石色，铁轨画道床 + 两条钢轨（桥上的、地下的不画）——
+  if (RL) {
+    const BAL = TOY ? [0.56, 0.51, 0.46] : [0.34, 0.32, 0.30], YARD = TOY ? [0.62, 0.58, 0.52] : [0.38, 0.36, 0.33], STEEL = TOY ? [0.78, 0.78, 0.80] : [0.62, 0.62, 0.64];
+    const inPoly = (P, x, z) => { let ins = false; for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) { const xi = P[i], zi = P[i + 1], xj = P[j], zj = P[j + 1]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) ins = !ins; } return ins; };
+    const C = 4, Pp = LAY[0], Cc = COL[0];
+    for (const o of RL.a || []) {
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (let i = 0; i < o.length; i += 2) { x0 = Math.min(x0, o[i]); x1 = Math.max(x1, o[i]); z0 = Math.min(z0, o[i + 1]); z1 = Math.max(z1, o[i + 1]); }
+      x0 = Math.max(x0, -1500); x1 = Math.min(x1, 1500); z0 = Math.max(z0, -1500); z1 = Math.min(z1, 1500);
+      for (let x = Math.floor(x0 / C) * C; x < x1; x += C) for (let z = Math.floor(z0 / C) * C; z < z1; z += C) {
+        if (!inPoly(o, x + C / 2, z + C / 2)) continue;
+        const q = [[x, z], [x, z + C], [x + C, z + C], [x + C, z]].map(([a, b]) => [a, hAt(a, b) + 0.24, b]);
+        if (q.some(v => isNaN(v[1]))) continue;
+        for (const k of [0, 1, 2, 0, 2, 3]) { Pp.push(...q[k]); Cc.push(...YARD); }
+      }
+    }
+    for (const [k, br, xy] of RL.t || []) {
+      if (br || !xy || xy.length < 4) continue;
+      const pts = resample(xy, 3);
+      if (k === 0) strip(0, pts, -1.7, 1.7, BAL);
+      strip(3, pts, 0.68, 0.76, STEEL); strip(3, pts, -0.76, -0.68, STEEL);
+    }
+  }
+  for (let L = 0; L < 4; L++) {
+    if (!LAY[L].length) continue;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(LAY[L], 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(COL[L], 3));
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(g, streetMat(L)); m.receiveShadow = true; m.renderOrder = L + 1;
+    group.add(m);
+  }
+  const G = vehicleGeoms(), mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const CARC = [[0.95, 0.95, 0.94], [0.55, 0.58, 0.62], [0.20, 0.36, 0.62], [0.85, 0.80, 0.70], [0.20, 0.22, 0.24], [0.62, 0.15, 0.14], [0.30, 0.52, 0.36]];
+  const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), S = new THREE.Vector3(1, 1, 1), Pv = new THREE.Vector3();
+  for (const type of ['bus', 'taxi', 'car']) {
+    const list = cars.filter(c => c.type === type); if (!list.length) continue;
+    const im = new THREE.InstancedMesh(G[type], mat, list.length);
+    list.forEach((c, i) => {
+      im.setMatrixAt(i, M4.compose(Pv.set(c.x, c.y, c.z), Q.setFromAxisAngle(Y, c.yaw), S));
+      if (type === 'car') im.setColorAt(i, new THREE.Color(...CARC[Math.floor(rnd() * CARC.length)]));
+    });
+    im.castShadow = true; im.receiveShadow = true;
+    group.add(im);
+  }
+  return group;
+}
+
+// —— 各观景点的默认机位微调（地图里的点位附近换个更好的站位 / 朝向；日落遮挡计算不受影响）——
+// dx 向东、dz 向南（米）；yaw 默认朝向（真方位）；pitch 俯仰；fov 视场角
+const CAMFIX = {
+  'tower-bridge': { yaw: 268, pitch: 0, fov: 46 },          // 太阳落在南塔后面：朝上游看 London Bridge、金融城和圣保罗
+  'southbank-oxo': { yaw: 298, pitch: 0 },                   // 西南方向贴着 OXO 码头楼的山墙：顺着河往西看
+  'greenwich-wolfe': { yaw: 300, pitch: -3 },                // 雕像前的平台：朝西北越过女王宫看金融城，右边是金丝雀码头
+  'serpentine': { dx: -14, yaw: 268, pitch: -1 },              // 站到湖东头的水边，顺着湖面往西看
+};
+
+// —— 方向换算：真方位 → 场景（x 东，z 南）——
+const conv = () => IDX[spot.id].conv;
+function dirFrom(azTrue, el) {
+  const g = rad(azTrue + conv()), e = rad(el);
+  return new THREE.Vector3(Math.sin(g) * Math.cos(e), Math.sin(e), -Math.cos(g) * Math.cos(e));
+}
+
+// —— 视角控制 ——
+let yaw = 250, pitch = -2;   // yaw 用真方位角
+function applyView() {
+  camera.lookAt(camera.position.clone().add(dirFrom(yaw, pitch)));
+  const names = ['北', '东北', '东', '东南', '南', '西南', '西', '西北'];
+  document.getElementById('heading').textContent = `朝向 ${names[Math.round(((yaw % 360) + 360) % 360 / 45) % 8]} ${Math.round(((yaw % 360) + 360) % 360)}° · 焦段约 ${Math.round(12 / Math.tan(rad(camera.fov / 2)))}mm`;
+  draw();
+}
+// 一根手指（或鼠标）拖动转头；两根手指捏合缩放（改焦段），同时可以平移
+let drag = null, pinch = null;
+const ptrs = new Map();
+const setFov = f => { camera.fov = Math.max(8, Math.min(90, f)); camera.updateProjectionMatrix(); };
+const twoFinger = () => {
+  const [a, b] = [...ptrs.values()];
+  return { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+};
+canvas.addEventListener('pointerdown', e => {
+  canvas.setPointerCapture(e.pointerId);
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (ptrs.size === 1) { drag = { x: e.clientX, y: e.clientY, yaw, pitch }; pinch = null; }
+  else if (ptrs.size === 2) { const t = twoFinger(); pinch = { ...t, fov: camera.fov, yaw, pitch }; drag = null; }
+});
+canvas.addEventListener('pointermove', e => {
+  if (!ptrs.has(e.pointerId)) return;
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch && ptrs.size >= 2) {
+    const t = twoFinger();
+    setFov(pinch.fov * pinch.d / Math.max(10, t.d));          // 手指张开 = 放大 = 焦段变长
+    const k = camera.fov / canvas.clientHeight;
+    yaw = pinch.yaw - (t.x - pinch.x) * k;
+    pitch = Math.max(-60, Math.min(60, pinch.pitch + (t.y - pinch.y) * k));
+    applyView();
+  } else if (drag) {
+    const k = camera.fov / canvas.clientHeight;
+    yaw = drag.yaw - (e.clientX - drag.x) * k;
+    pitch = Math.max(-60, Math.min(60, drag.pitch + (e.clientY - drag.y) * k));
+    applyView();
+  }
+});
+const lift = e => {
+  ptrs.delete(e.pointerId);
+  pinch = null;
+  // 捏合结束剩一根手指：从当前位置接着拖，不跳
+  if (ptrs.size === 1) { const [p] = [...ptrs.values()]; drag = { x: p.x, y: p.y, yaw, pitch }; } else drag = null;
+};
+canvas.addEventListener('pointerup', lift);
+['gesturestart', 'gesturechange'].forEach(t => document.addEventListener(t, e => e.preventDefault()));
+canvas.addEventListener('pointercancel', lift);
+canvas.addEventListener('wheel', e => {
+  if (EMBED) return;   // 嵌入时滚轮留给页面滚动
+  e.preventDefault();
+  setFov(camera.fov * Math.exp(e.deltaY * 0.001)); applyView();
+}, { passive: false });
+
+// —— 时间 ——
+let t0 = 0, sunsetMs = 0;
+function setupDay(lookAtSun) {
+  const day = spot.days[dayIdx];
+  document.getElementById('date').value = day.d;
+  const [y, m, d] = day.d.split('-').map(Number);
+  // 找天文日落（太阳上沿落到理想地平线）
+  let t = Date.UTC(y, m - 1, d, 14, 0);
+  while (sunPos(spot.lat, spot.lon, t)[1] + 0.27 > 0 && t < Date.UTC(y, m - 1, d, 22, 30)) t += 30e3;
+  sunsetMs = t;
+  t0 = sunsetMs - 120 * 60e3;
+  const slider = document.getElementById('time');
+  slider.max = 180; live = false;   // 时间条到日落后 60 分钟：天差不多黑了，晚霞和蓝调都看得完，就结束
+  if (lookAtSun) {
+    // 默认时刻：太阳贴着天际线落下的点，停在它消失前 10 分钟；
+    // 太阳被建筑提前 20 分钟以上挡掉（或整晚看不到）的点，那时还是下午的光，改停在天文日落后 5 分钟看云有没有被染红
+    const wA = IDX[spot.id].windowAz, sunOut = wA != null && Math.abs(((sunPos(spot.lat, spot.lon, sunsetMs)[0] - wA + 540) % 360) - 180) > 70;
+    const target = sunOut ? sunsetMs + 8 * 60e3     // 日落不在窗户视野里：默认看日落后天空的粉色光带
+      : day.actual && day.lost <= 20 ? sunsetMs - (day.lost + 10) * 60e3 : sunsetMs + 5 * 60e3;
+    slider.value = Math.round(((EMBED && params.has('t') ? sunsetMs + Number(params.get('t')) * 60e3 : target) - t0) / 60e3);
+    if (!EMBED && syncNow()) live = true;   // 看的是今天：时间跟手机同步
+  }
+  update(lookAtSun);
+}
+
+// —— 时间跟手机同步：看的是今天时，进来就停在此刻，之后每 20 秒往前走，直到手动拖时间条 ——
+let live = false;
+function isToday() {
+  const n = new Date(), p = x => String(x).padStart(2, '0');
+  return spot.days[dayIdx].d === `${n.getFullYear()}-${p(n.getMonth() + 1)}-${p(n.getDate())}`;
+}
+function syncNow() {
+  if (!isToday()) return false;
+  const slider = document.getElementById('time'), now = Date.now();
+  const end = sunsetMs + 60 * 60e3;              // 终点固定在日落后 1 小时，不再跟着此刻往后拉
+  if (now > end) { slider.max = Math.round((end - t0) / 60e3); slider.value = slider.max; return false; }   // 天已经黑了：停在终点，不再跟着走
+  if (now < t0) t0 = Math.floor((now - 10 * 60e3) / 60e3) * 60e3;   // 还是下午：时间条往前放宽到此刻
+  slider.max = Math.round((end - t0) / 60e3);
+  slider.value = Math.round((now - t0) / 60e3);
+  return true;
+}
+setInterval(() => { if (live && syncNow()) update(false); updateRate(); }, 20e3);
+
+function horizonAt(az) {
+  const h = spot.horizon, i = Math.round((az - h.az0) / h.step);
+  return i < 0 || i >= h.angle.length ? null : h.angle[i];
+}
+
+function update(lookAtSun) {
+  renderer.shadowMap.needsUpdate = true;
+  const ms = t0 + Number(document.getElementById('time').value) * 60e3;
+  const [az, el] = sunPos(spot.lat, spot.lon, ms);
+  const dir = dirFrom(az, el);
+  // 太阳光：越低越橙、越暗
+  const warm = Math.max(0, Math.min(1, el / 12));
+  sunLight.color.setRGB(1, 0.55 + 0.4 * warm, 0.30 + 0.6 * warm);
+  sunLight.intensity = el < -0.8 ? 0 : 3.2 * Math.min(1, (el + 0.8) / 4);
+  sunLight.position.copy(dir.clone().multiplyScalar(4000));
+  hemi.intensity = 0.5 + 0.6 * Math.max(0, Math.min(1, (el + 6) / 16));
+  if (MAP) { hemi.intensity *= 1.9; sunLight.intensity *= 0.75; sunLight.color.lerp(new THREE.Color(1, 0.95, 0.88), 0.6); }   // 地图风：光很柔，阴影淡
+  else if (TOY) { hemi.intensity *= 1.7; sunLight.intensity *= 1.2; sunLight.color.lerp(new THREE.Color(1, 0.92, 0.8), 0.5); }
+  // 水面：白天反射蓝天，日落时带暖色，天黑后变暗
+  {
+    const warm = Math.max(0, Math.min(1, (6 - el) / 7)), dark = Math.max(0, Math.min(1, -el / 7));
+    waterU.wSky.value.setRGB(0.38 + 0.40 * warm, 0.52 + 0.02 * warm, 0.72 - 0.30 * warm).multiplyScalar(1 - 0.55 * dark);
+    waterU.wSun.value.copy(dir);
+    waterU.wSunC.value.setRGB(1, 0.62 + 0.3 * Math.min(1, el / 10), 0.35 + 0.5 * Math.min(1, el / 10));
+    waterU.wBright.value = 0.28 + 0.72 * Math.max(0, Math.min(1, (el + 6) / 14));   // 夜里河水是深色的，只有倒影亮
+  }
+  facadeU.uLit.value = Math.max(0, Math.min(1, (-1 - el) / 7));   // 日落后才陆续亮灯（各类建筑亮灯比例在着色器里）
+  const nightK = Math.max(0, Math.min(1, (-1 - el) / 5));                 // 泛光灯、路灯光晕：太阳落下 1° 后开始，6° 时全亮
+  facadeU.uFlood.value = nightK;
+  for (const [m, k] of floodMats) m.emissive.setRGB(0.95 * k * nightK, 0.55 * k * nightK, 0.18 * k * nightK);
+  lampHaloMat.opacity = nightK;
+  waterU.wNight.value = nightK;
+  benDialMat.color.setRGB(0.85, 0.82, 0.74).lerp(new THREE.Color(1.0, 0.93, 0.70), Math.max(0, Math.min(1, (-0.5 - el) / 3)));
+  lampHeadMat.color.setRGB(0.23, 0.21, 0.20).lerp(new THREE.Color(1.0, 0.82, 0.55), Math.max(0, Math.min(1, (-0.5 - el) / 3)));
+  lampGlassMat.color.setRGB(0.20, 0.22, 0.23).lerp(new THREE.Color(0.95, 0.78, 0.52), Math.max(0, Math.min(1, (-0.5 - el) / 3)));
+  const warmSky = Math.max(0, Math.min(1, (6 - el) / 7)), dusk = Math.max(0, Math.min(1, -el / 6));
+  facadeU.uSky.value.setRGB(0.55 + 0.4 * warmSky - 0.5 * dusk, 0.62 - 0.05 * warmSky - 0.45 * dusk, 0.72 - 0.25 * warmSky - 0.4 * dusk);
+  skyUniforms.sunDir.value.copy(dir); skyUniforms.sunEl.value = el;
+  const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const dayK = ss(-6, 12, el), lowK = 1 - ss(-4, 14, Math.abs(el - 2));
+  const hc = [0.55 + 0.20 * dayK, 0.42 + 0.40 * dayK, 0.45 + 0.45 * dayK];
+  const target = [1.0, 0.62, 0.35];
+  scene.fog.color.setRGB(...hc.map((v, i) => (v + (target[i] - v) * lowK * 0.55) * 0.85));
+  applyClouds(ms, az, el);
+
+  document.getElementById('clock').textContent = fmtTime(ms);
+  const day = spot.days[dayIdx], hz = horizonAt(az);
+  let state;
+  if (el + 0.27 < 0) state = '<span class="pill set">已经落山</span>';
+  else if (hz !== null && el + 0.27 < hz) state = '<span class="pill blk">被挡住了</span>';
+  else state = '<span class="pill vis">看得到太阳</span>';
+  document.getElementById('status').innerHTML = `${state}
+    <span>太阳高度 <b>${el.toFixed(1)}°</b> · 方位 <b>${Math.round(az)}°</b></span>
+    <span>这里太阳实际消失 <b>${day.actual ?? '整晚都被挡住'}</b></span>
+    <span>天文日落 <b>${day.astro}</b></span>
+    <span>金色时刻从 <b>${day.gold}</b> 开始</span>`;
+  const wAz = IDX[spot.id].windowAz;
+  if (wAz != null && Math.abs(((az - wAz + 540) % 360) - 180) > 70)
+    document.getElementById('status').insertAdjacentHTML('beforeend', `<span>太阳不在窗户视野里（窗户朝 ${Math.round(wAz)}°），看的是被夕阳照亮的城市和天空</span>`);
+  if (lookAtSun) {
+    const fx = CAMFIX[spot.id];
+    if (fx && fx.yaw != null) { yaw = fx.yaw; pitch = fx.pitch ?? -1; if (fx.fov) setFov(fx.fov); }
+    else if (wAz != null) { yaw = wAz; pitch = -1; } else { yaw = az; pitch = Math.max(-3, el - 4); }
+    if (EMBED) pitch = Math.max(pitch, 3);   // 主视觉：地平线压低，天空占大半
+  }
+  applyView();
+}
+
+// —— 云：Open-Meteo 预报，取观景点和往日落方向 30–400 公里的 6 个点 ——
+let fc = null;             // { times: [ms], L: [[点][小时]], M, H, P }
+async function loadClouds() {
+  const day = spot.days[dayIdx];
+  const note = document.getElementById('csrcNote');
+  note.textContent = '正在取预报…';
+  fc = await SS.fetchClouds(spot.lat, spot.lon, day.astroAz);
+  const [y, m, d] = day.d.split('-').map(Number);
+  const inRange = SS.covers(fc, Date.UTC(y, m - 1, d, 16));
+  const srcEl = document.getElementById('csrc');
+  srcEl.options[0].disabled = !inRange;
+  if (!inRange) { srcEl.value = 'manual'; note.textContent = fc ? '这天超出预报范围（8 天），可以手动设置云量看效果' : '预报取不到，可以手动设置'; }
+  else { if (srcEl.value === 'manual' && !manualTouched) srcEl.value = 'fc'; note.textContent = fc.staleAt ? `现在取不到新预报，用的是 ${new Date(fc.staleAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' })} 取到的` : ''; }
+  update(false);
+}
+let manualTouched = false;
+const ss = SS.ss;
+
+function applyClouds(ms, az, el) {
+  let L, M, H, P = 0;
+  const manual = document.getElementById('csrc').value === 'manual' || !fc;
+  if (manual) {
+    L = Array(NPT).fill(+document.getElementById('cL').value);
+    M = Array(NPT).fill(+document.getElementById('cM').value);
+    H = Array(NPT).fill(+document.getElementById('cH').value);
+  } else {
+    ({ L, M, H, P } = SS.at(fc, ms) || { L: Array(NPT).fill(0), M: Array(NPT).fill(0), H: Array(NPT).fill(0), P: 0 });
+    ['L', 'M', 'H'].forEach((k, i) => { document.getElementById('c' + k).value = Math.round([L, M, H][i][0]); });
+  }
+  ['L', 'M', 'H'].forEach(k => { document.getElementById('o' + k).textContent = document.getElementById('c' + k).value + '%'; });
+  skyUniforms.covL.value = L; skyUniforms.covM.value = M; skyUniforms.covH.value = H;
+
+  // 云能不能被照到 = 几何上还看得到太阳 × 往太阳方向 100–400 公里的低云/中云不挡光
+  const avg = (a, i0) => a.slice(i0).reduce((s, v) => s + v, 0) / (a.length - i0) / 100;
+  const trans = Math.max(0.06, (1 - 0.85 * avg(L, 3)) * (1 - 0.45 * avg(M, 3)));
+  const geo = H => ss(-deg(Math.sqrt(2 * H / R)) - 0.6, -deg(Math.sqrt(2 * H / R)) + 0.4, el);
+  const lit = [geo(1200) * trans, geo(4000) * trans, geo(8000) * Math.max(trans, 0.25)];
+  skyUniforms.lit.value.set(...lit);
+
+  // 地面被照到多少：太阳低时，光线穿过往西 20–150 公里的云
+  const near = (a) => (a[1] + a[2] + a[3]) / 300;
+  const block = 1 - (1 - 0.92 * near(L)) * (1 - 0.6 * near(M)) * (1 - 0.25 * near(H));
+  sunLight.intensity *= (1 - block);
+  hemi.intensity *= 1 - 0.3 * Math.max(near(L), near(M));
+
+  // 好不好看（和地图页的一周预报同一套打分，见 sunset-score.js）
+  const r = (!manual && SS.prob(fc, ms)) || SS.score({ L, M, H, P });
+  const v = document.getElementById('verdict');
+  const score = r.score, txt = r.text;
+  glowPct = Math.round(score * 100); glowRaw = r.raw ?? score;   // 打分时连没校准的原值一起存，校准只用原值，不会越校越偏
+  // 收起时右边一句很短的话（一行放得下）；点开详情再看完整的解释
+  const tip = score >= 0.6 ? '落山后 5–20 分钟云底会被染红，别太早走'
+    : score >= 0.35 ? '有机会烧起来，落山后多等一会儿'
+    : score >= 0.15 ? '可能有一点颜色，但会偏淡'
+    : /低云|挡光/.test(txt) ? '西边低云挡光，多半是灰的' : '云不配合，大概率没有晚霞';
+  // 各模型的看法和集合预报的范围（点"详情"才显示）
+  const mods = r.models && r.models.length ? `<span class="vtxt vmods">${r.models.map(m => `${m.name} ${Math.round(m.s * 100)}%`).join(' · ')}${r.ens && r.ens.length ? ` · ECMWF 51 次模拟平均 ${Math.round(r.ens.reduce((a, b) => a + b, 0) / r.ens.length * 100)}% · ${SS.voteText(r)}` : ''} · <a href="data.html?d=${spot.days[dayIdx].d}" class="vlink">怎么算的 →</a></span>` : '';
+  const conf = r.conf && r.conf !== '—' ? `<span class="vconf ${r.conf === '把握较大' ? 'hi' : r.conf === '把握一般' ? 'mid' : 'lo'}">${r.conf}</span>` : '';
+  v.innerHTML = `晚霞可能性 <b>${Math.round(score * 100)}%</b>${conf}<span class="vshort">${tip}</span><span class="vtxt">（${r.calibrated ? '按实测校准' : r.localCal ? `按你的 ${r.localCal} 次打分校准` : '粗估'}）· ${txt}</span>${mods}`;
+  if (document.getElementById('csrc').value === 'fc') lastFc = { L: [...L], M: [...M], H: [...H] };
+  updateRate();
+}
+
+// —— 记录实际效果：今天、太阳落山前 10 分钟之后，问一句这次晚霞怎么样。只存在这台手机里（localStorage）——
+let lastFc = null;
+const RKEY = 'yuhui.ratings';
+const ratings = () => { try { return JSON.parse(localStorage.getItem(RKEY)) || []; } catch (e) { return []; } };
+function updateRate() {
+  const el = document.getElementById('rate');
+  const d = spot.days[dayIdx].d, now = Date.now();
+  const show = !EMBED && isToday() && sunsetMs && now > sunsetMs - 10 * 60e3;
+  if (!show) { el.hidden = true; return; }
+  el.hidden = false;
+  const all = ratings(), mine = all.find(x => x.d === d && x.spot === spot.id);
+  if (mine) {
+    const name = { burn: '烧起来了', meh: '一般', grey: '灰的' }[mine.r];
+    el.innerHTML = `<span class="q done">✓ 已记录：${name}（预报 ${mine.pct}%）· 共 ${all.length} 次</span><button id="rUndo">改</button><button id="rCopy">复制记录</button>`;
+    document.getElementById('rUndo').onclick = () => { localStorage.setItem(RKEY, JSON.stringify(all.filter(x => x !== mine && !(x.d === d && x.spot === spot.id)))); updateRate(); };
+    document.getElementById('rCopy').onclick = () => {
+      const txt = JSON.stringify(all), nat = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.copy;
+      if (nat) nat.postMessage(txt); else navigator.clipboard && navigator.clipboard.writeText(txt).catch(() => {});
+      document.getElementById('rCopy').textContent = '已复制';
+    };
+    return;
+  }
+  el.innerHTML = `<span class="q">这次晚霞实际怎么样？</span><button class="b1" data-r="burn">🔥 烧起来了</button><button data-r="meh">一般</button><button data-r="grey">灰的</button>`;
+  el.querySelectorAll('button[data-r]').forEach(b => b.onclick = () => {
+    const rec = { d, spot: spot.id, r: b.dataset.r, pct: glowPct, raw: glowRaw, at: new Date().toISOString(), fc: lastFc };
+    localStorage.setItem(RKEY, JSON.stringify([...ratings().filter(x => !(x.d === d && x.spot === spot.id)), rec]));
+    updateRate();
+  });
+}
+['cL', 'cM', 'cH'].forEach(id => document.getElementById(id).oninput = () => {
+  manualTouched = true; document.getElementById('csrc').value = 'manual'; document.getElementById('csrcNote').textContent = ''; update(false);
+});
+document.getElementById('csrc').onchange = () => { manualTouched = document.getElementById('csrc').value === 'manual'; loadClouds(); };
+
+// —— 地标标签 ——
+const labelsEl = document.getElementById('labels');
+function drawLabels(sunAz, sunEl) {
+  const items = spot.landmarks.filter(l => l.visible).map(l => {
+    const p = dirFrom(l.az, l.top).multiplyScalar(l.dist / Math.cos(rad(l.top))).add(camera.position);
+    return { name: `${l.name} · ${(l.dist / 1000).toFixed(1)} km`, p, cls: '' };
+  });
+  if (sunEl > -1) items.push({ name: '太阳', p: dirFrom(sunAz, sunEl + 0.9).multiplyScalar(20000).add(camera.position), cls: 'sun' });
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  // 挨得近的标签错开成几层往上叠，竖线拉长指回原处，不再糊成一团
+  const placed = [];
+  const out = items.map(it => {
+    const v = it.p.clone().project(camera);
+    if (v.z > 1 || v.x < -1.1 || v.x > 1.1 || v.y < -1.1 || v.y > 1.1) return null;
+    const x = (v.x + 1) / 2 * w, y = (1 - v.y) / 2 * h, half = (it.name.length * 6.2 + 8) / 2;
+    return { ...it, x, y, half };
+  }).filter(Boolean).sort((a, b) => (a.cls === 'sun' ? -1 : 0) - (b.cls === 'sun' ? -1 : 0) || a.x - b.x);
+  const html = out.map(it => {
+    let tier = 0;
+    while (tier < 6 && placed.some(p => p.tier === tier && Math.abs(p.x - it.x) < p.half + it.half && Math.abs(p.y - it.y) < 40)) tier++;
+    placed.push({ x: it.x, y: it.y, half: it.half, tier });
+    return `<div class="lab ${it.cls}" style="left:${it.x}px; top:${it.y - tier * 18}px; --l:${14 + tier * 18}px">${it.name}</div>`;
+  });
+  labelsEl.innerHTML = html.join('');
+}
+
+let lastDraw = 0;   // 河水不做流动动画：手机上太卡（用户要求去掉）
+
+let pending = false;
+// —— 小地图：北朝上；橙点是站的位置，扇形是正在看的方向和视野宽度 ——
+// 底图（mesh/<id>.map.json，mapdata.py 从本地 OSM 提取）：楼的轮廓、公园、地名；水面 water.json；道路 toy.json；桥 _bld.json
+// 点小地图打开大地图：范围 ±1.3 公里，拖动平移、滚轮 / 双指缩放，越放大显示越多地名（楼、路、桥、公园、车站）
+let mini = null;
+const MINI_R = 380;          // 小地图半宽（米）
+const MAPC = { land: '#ebe5d8', green: ['#dde2c9', '#dde2c9', '#cfdab9', '#d9dccb'], water: '#93a9b3', bld: '#d5ccbc', bldS: '#bfb4a1', bridge: '#f4f0e7' };
+async function buildMinimap(bld, nm, landArr) {
+  const sid = spot.id;
+  const [W, T, M, RL] = await Promise.all(['water.json', 'toy.json', 'map.json', 'rail.json'].map(f => fetch(`mesh/${sid}.${f}`).then(x => x.ok ? x.json() : null).catch(() => null)));
+  if (spot.id !== sid) return;
+  const L = { green: [new Path2D(), new Path2D(), new Path2D(), new Path2D()], water: new Path2D(), roads: [], bridges: new Path2D(), bld: new Path2D(), labels: (M && M.l) || [] };
+  const ring = (P, a, k = 1) => { for (let i = 0; i < a.length; i += 2) P[i ? 'lineTo' : 'moveTo'](a[i] * k, a[i + 1] * (k === 1 ? 1 : -k)); P.closePath(); };
+  if (M && M.g) for (const [c, o, ...hs] of M.g) { ring(L.green[c] || L.green[1], o); for (const h of hs) ring(L.green[c] || L.green[1], h); }
+  else if (landArr) for (let rr = 0; rr < nm.rows; rr++) for (let c = 0; c < nm.cols; c++) {
+    const v = landArr[rr * nm.cols + c]; if (v === 1 || v === 2) L.green[v].rect(nm.x0 + c * nm.cell, nm.z0 + rr * nm.cell, nm.cell + 0.3, nm.cell + 0.3);
+  }
+  if (W && W.polys) for (const [, o, ...hs] of W.polys) { ring(L.water, o); for (const h of hs) ring(L.water, h); }
+  else if (landArr) for (let rr = 0; rr < nm.rows; rr++) for (let c = 0; c < nm.cols; c++) { const v = landArr[rr * nm.cols + c]; if (v === 3 || v === 5) L.water.rect(nm.x0 + c * nm.cell, nm.z0 + rr * nm.cell, nm.cell + 0.3, nm.cell + 0.3); }
+  for (const [cls, w, , , xy] of (T && T.roads) || []) {
+    if (!xy || xy.length < 4) continue;
+    const P = new Path2D(); for (let i = 0; i < xy.length; i += 2) P[i ? 'lineTo' : 'moveTo'](xy[i], xy[i + 1]);
+    L.roads.push([cls, Math.max(3, Math.min(w, 22)), P]);
+  }
+  L.yard = new Path2D(); L.rail = new Path2D(); L.tram = new Path2D();
+  if (RL) {
+    for (const o of RL.a || []) ring(L.yard, o);
+    for (const [k, , xy] of RL.t || []) { const P = k ? L.tram : L.rail; for (let i = 0; i < xy.length; i += 2) P[i ? 'lineTo' : 'moveTo'](xy[i], xy[i + 1]); }
+  }
+  if (bld) for (const b of bld.bridges || []) { b.ring.forEach(([x, y], i) => L.bridges[i ? 'lineTo' : 'moveTo'](x, -y)); L.bridges.closePath(); }
+  if (M && M.b) for (const o of M.b) ring(L.bld, o);
+  else if (bld) {
+    for (const b of bld.simple) { ring(L.bld, b[2], 0.1); for (const h of b[3] || []) ring(L.bld, h, 0.1); }
+    for (const b of bld.complex) if (b.ring) { ring(L.bld, b.ring, 0.1); for (const h of b.holes || []) ring(L.bld, h, 0.1); }
+  }
+  // 小地图每帧都画：先把底图画成一张 1 米 1 像素的图（±1.3 公里）
+  const R0 = 1300, cv = document.createElement('canvas'); cv.width = cv.height = 2 * R0;
+  const g = cv.getContext('2d'); g.translate(R0, R0); paintMap(g, L, 1);
+  mini = { base: cv, R0, L };
+  placeMini(); drawMinimap(); if (big.open) drawBig();
+}
+// 底图：s = 每米多少像素（线宽、楼的描边按屏幕像素算）
+function paintMap(g, L, s) {
+  g.fillStyle = MAPC.land; g.fillRect(-1e5, -1e5, 2e5, 2e5);
+  L.green.forEach((P, i) => { g.fillStyle = MAPC.green[i]; g.fill(P, 'evenodd'); });
+  g.fillStyle = MAPC.water; g.fill(L.water, 'evenodd');
+  if (L.yard) { g.fillStyle = '#e2dccf'; g.fill(L.yard, 'evenodd'); }
+  g.lineCap = g.lineJoin = 'round';
+  for (const pass of [0, 1]) for (const [cls, w, P] of L.roads) {
+    const ww = Math.max(w, (cls === 0 ? 2.2 : 1.4) / s);
+    g.strokeStyle = pass ? (cls === 0 ? '#fbf3dc' : '#fbf9f4') : '#d3c9b6'; g.lineWidth = pass ? ww : ww + 2.2 / Math.max(s, 0.5);
+    g.stroke(P);
+  }
+  g.fillStyle = MAPC.bridge; g.strokeStyle = '#cfc5b2'; g.lineWidth = 1 / s; g.fill(L.bridges); g.stroke(L.bridges);
+  if (L.rail) {   // 铁路：灰线；放大后加白色虚线，像常见地图的铁路画法
+    g.strokeStyle = '#9b958b'; g.lineWidth = Math.max(1.6, 2.4 / s) ; g.stroke(L.rail);
+    if (s > 0.5) { g.setLineDash([6 / s, 6 / s]); g.strokeStyle = '#f4f0e7'; g.lineWidth = 1.1 / s; g.stroke(L.rail); g.setLineDash([]); }
+    g.strokeStyle = '#a9a39a'; g.lineWidth = Math.max(0.8, 1.2 / s); g.stroke(L.tram);
+  }
+  g.fillStyle = MAPC.bld; g.fill(L.bld, 'evenodd');
+  if (s > 0.35) { g.strokeStyle = MAPC.bldS; g.lineWidth = 0.8 / s; g.stroke(L.bld); }
+}
+// 橙点和视野扇形（世界坐标里画，s 同上）
+function paintMe(g, s, lenPx) {
+  const d = dirFrom(yaw, 0), hl = Math.hypot(d.x, d.z) || 1, px = camera.position.x, pz = camera.position.z;
+  const half = Math.atan(Math.tan(rad(camera.fov / 2)) * camera.aspect), a0 = Math.atan2(d.z / hl, d.x / hl), L = lenPx / s;
+  const gr = g.createRadialGradient(px, pz, 0, px, pz, L);
+  gr.addColorStop(0, 'rgba(240,146,58,0.62)'); gr.addColorStop(1, 'rgba(240,146,58,0.12)');
+  g.fillStyle = gr; g.beginPath(); g.moveTo(px, pz); g.arc(px, pz, L, a0 - half, a0 + half); g.closePath(); g.fill();
+  g.beginPath(); g.arc(px, pz, 5.6 / s, 0, Math.PI * 2); g.fillStyle = '#ef8a33'; g.fill();
+  g.lineWidth = 2.2 / s; g.strokeStyle = '#fff'; g.stroke();
+}
+function placeMini() {
+  const el = document.getElementById('mini'), t = document.getElementById('top').getBoundingClientRect();
+  el.style.top = `${Math.round(t.bottom + 10)}px`;
+}
+function drawMinimap() {
+  if (!mini) return;
+  const cv = document.getElementById('miniC'), dpr = Math.min(2, devicePixelRatio || 1), Wc = Math.round(cv.clientWidth * dpr);
+  if (!Wc) return;
+  if (cv.width !== Wc) cv.width = cv.height = Wc;
+  const g = cv.getContext('2d'), s = Wc / (2 * MINI_R), d = dirFrom(yaw, 0), hl = Math.hypot(d.x, d.z) || 1;
+  const cx = camera.position.x + d.x / hl * MINI_R * 0.35, cz = camera.position.z + d.z / hl * MINI_R * 0.35;   // 往看的方向挪一点
+  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = MAPC.land; g.fillRect(0, 0, Wc, Wc);
+  g.setTransform(s, 0, 0, s, Wc / 2 - cx * s, Wc / 2 - cz * s);
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(mini.base, -mini.R0, -mini.R0);
+  paintMe(g, s / dpr, MINI_R * 0.8 * s / dpr);
+  if (big.open) drawBig();
+}
+// —— 大地图 ——
+const big = { open: false, cx: 0, cz: 0, s: 0.5 };
+const LAB = {   // 字号、颜色、最小缩放（每米像素）
+  s: { f: '600 12px system-ui', c: '#8a3b2b', min: 0.25 }, br: { f: '500 11px system-ui', c: '#5a5148', min: 0.35 },
+  w: { f: 'italic 500 13px system-ui', c: '#3c6a7e', min: 0.2 }, p: { f: 'italic 500 12px system-ui', c: '#4d6a3a', min: 0.3 },
+  b: { f: '500 11px system-ui', c: '#4d463d', min: 0.6 }, r: { f: '11px system-ui', c: '#6b6358', min: 0.55 },
+};
+function drawBig() {
+  if (!big.open || !mini) return;
+  const cv = document.getElementById('bigC'), dpr = Math.min(2, devicePixelRatio || 1);
+  const W = Math.round(cv.clientWidth * dpr), H = Math.round(cv.clientHeight * dpr);
+  if (!W || !H) return;
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  const g = cv.getContext('2d'), s = big.s;
+  g.setTransform(dpr * s, 0, 0, dpr * s, W / 2 - big.cx * s * dpr, H / 2 - big.cz * s * dpr);
+  paintMap(g, mini.L, s);
+  paintMe(g, s, Math.min(220, 0.45 * Math.min(W, H) / dpr));
+  // 地名：重要的先排，和已经放下的字重叠就不放；同名的离得近也不重复
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const placed = [], seen = [], cw = W / dpr, ch = H / dpr;
+  const rankMin = s < 0.3 ? 4 : s < 0.5 ? 3 : s < 0.9 ? 2 : 1;
+  const items = mini.L.labels.filter(l => l[4] >= rankMin && s >= (LAB[l[3]] || LAB.b).min - (l[4] >= 4 ? 0.2 : 0)).sort((a, b) => b[4] - a[4]);
+  for (const [x, z, name, kind, , ang] of items) {
+    const X = (x - big.cx) * s + cw / 2, Y = (z - big.cz) * s + ch / 2;
+    if (X < -50 || Y < -20 || X > cw + 50 || Y > ch + 20) continue;
+    if (seen.some(q => q[0] === name && Math.hypot(q[1] - X, q[2] - Y) < 260)) continue;
+    const st = LAB[kind] || LAB.b; g.font = st.f;
+    const w = g.measureText(name).width, a = kind === 'r' || kind === 'w' && ang ? -rad(ang) : 0;
+    const hw = (Math.abs(Math.cos(a)) * w + Math.abs(Math.sin(a)) * 14) / 2 + 3, hh = (Math.abs(Math.sin(a)) * w + Math.abs(Math.cos(a)) * 14) / 2 + 2;
+    if (placed.some(b => Math.abs(b[0] - X) < b[2] + hw && Math.abs(b[1] - Y) < b[3] + hh)) continue;
+    placed.push([X, Y, hw, hh]); seen.push([name, X, Y]);
+    g.save(); g.translate(X, Y); g.rotate(a); g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 3.2; g.strokeStyle = 'rgba(251,249,244,.9)'; g.lineJoin = 'round'; g.strokeText(name, 0, 0);
+    g.fillStyle = st.c; g.fillText(name, 0, 0);
+    if (kind === 's') { g.beginPath(); g.arc(-w / 2 - 7, 0, 3.5, 0, Math.PI * 2); g.fillStyle = '#c0392b'; g.fill(); }
+    g.restore();
+  }
+  // 比例尺
+  const m = [50, 100, 200, 500, 1000].find(v => v * s > 70) || 1000, bx = cw - 16 - m * s, by = ch - 16;
+  g.fillStyle = 'rgba(255,255,255,.8)'; g.fillRect(bx - 6, by - 18, m * s + 12, 24);
+  g.strokeStyle = '#5f584f'; g.lineWidth = 2; g.beginPath(); g.moveTo(bx, by - 4); g.lineTo(bx, by); g.lineTo(bx + m * s, by); g.lineTo(bx + m * s, by - 4); g.stroke();
+  g.fillStyle = '#5f584f'; g.font = '11px system-ui'; g.textAlign = 'center'; g.fillText(m >= 1000 ? `${m / 1000} km` : `${m} m`, bx + m * s / 2, by - 7);
+  g.textAlign = 'left'; g.font = '600 13px system-ui'; g.fillText('N ↑', 14, 22);
+}
+{
+  const el = document.getElementById('bigmap'), cv = document.getElementById('bigC'), P = new Map();
+  let last = null;
+  const clampS = v => Math.max(0.17, Math.min(5, v));
+  const zoomAt = (k, X, Y) => {           // 以屏幕上 (X, Y) 那一点为中心缩放
+    const r = cv.getBoundingClientRect(), mx = big.cx + (X - r.left - r.width / 2) / big.s, mz = big.cz + (Y - r.top - r.height / 2) / big.s;
+    const ns = clampS(big.s * k); big.cx = mx - (mx - big.cx) * big.s / ns; big.cz = mz - (mz - big.cz) * big.s / ns; big.s = ns; drawBig();
+  };
+  document.getElementById('mini').addEventListener('click', () => {
+    big.open = true; el.classList.add('on'); big.cx = camera.position.x; big.cz = camera.position.z;
+    big.s = Math.min(el.clientWidth, el.clientHeight) / 1400; requestAnimationFrame(drawBig);
+  });
+  document.getElementById('bigX').addEventListener('click', e => { e.stopPropagation(); big.open = false; el.classList.remove('on'); });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && big.open) { big.open = false; el.classList.remove('on'); } });
+  cv.addEventListener('wheel', e => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY); }, { passive: false });
+  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); P.set(e.pointerId, [e.clientX, e.clientY]); last = null; });
+  cv.addEventListener('pointermove', e => {
+    if (!P.has(e.pointerId)) return;
+    const prev = P.get(e.pointerId); P.set(e.pointerId, [e.clientX, e.clientY]);
+    if (P.size === 1) { big.cx -= (e.clientX - prev[0]) / big.s; big.cz -= (e.clientY - prev[1]) / big.s; drawBig(); }
+    else if (P.size === 2) {
+      const [a, b] = [...P.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      if (last) zoomAt(d / last, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+      last = d;
+    }
+  });
+  const up = e => { P.delete(e.pointerId); last = null; };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+}
+function draw() {
+  if (pending) return;
+  pending = true;
+  requestAnimationFrame(() => {
+    pending = false; lastDraw = performance.now();
+    const ms = t0 + Number(document.getElementById('time').value) * 60e3;
+    const [az, el] = sunPos(spot.lat, spot.lon, ms);
+    if (photo) {
+      camera.updateMatrixWorld();
+      camera.getWorldDirection(clipFwd.value);
+      tileCam.copy(camera); tileCam.far = PHOTO_R + 50;   // 视锥远平面和切面是同一个平面 tileCam.updateProjectionMatrix(); tileCam.updateMatrixWorld();
+      photo.setResolutionFromRenderer(tileCam, renderer); photo.update();
+      // 太阳越低照片越暗、越暖（照片本身是白天拍的）
+      const k = Math.max(0.35, Math.min(1, 0.45 + el / 20));
+      photoTint.setRGB(k, k * 0.98, k * 0.95);   // 只压暗、带一点点暖，不再明显发黄
+    }
+    if (TOY) { if (!composer) makeComposer(); composer.render(); } else renderer.render(scene, camera);
+    drawLabels(az, el);
+    drawMinimap();
+  });
+}
+
+// —— Google 写实三维城市 ——
+// 瓦片的坐标系：setLatLonToYUp 之后 +Y 朝上、+X 朝北、+Z 朝东；我们的场景 x 朝东、z 朝南 → 外面再套一层绕 Y 转 90°。
+// 高度：瓦片是 WGS84 椭球高，我们的是英国国家高程（ODN），伦敦一带两者差约 45.9 米（大地水准面差距）
+const GEOID_N = 45.9;
+let photo = null, photoRoot = null, photoWater = null;
+// 实景和模型拼接：镜头正前方 PHOTO_R 米处一刀切开，近处只画实景，远处只画自己的模型（切面跟着镜头转，两边严丝合缝）
+const clipR = { value: 0 }, clipFwd = { value: new THREE.Vector3(0, 0, -1) };
+function addClip(mat, keepFar) {
+  if (!mat || mat.userData.clipped) return;
+  mat.userData.clipped = true;
+  const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey.bind(mat);
+  mat.onBeforeCompile = (sh, rr) => {
+    if (prev) prev(sh, rr);
+    sh.uniforms.clipR = clipR; sh.uniforms.clipFwd = clipFwd;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vClipW;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        vec4 cw_ = vec4(transformed, 1.);
+        #ifdef USE_INSTANCING
+          cw_ = instanceMatrix * cw_;
+        #endif
+        vClipW = (modelMatrix * cw_).xyz;`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float clipR; uniform vec3 clipFwd; varying vec3 vClipW;')
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        if (clipR > 0. && dot(vClipW - cameraPosition, clipFwd) ${keepFar ? '<' : '>'} clipR) discard;`);
+  };
+  mat.customProgramCacheKey = () => prevKey() + (keepFar ? '|clipFar' : '|clipNear');
+  mat.needsUpdate = true;
+}
+// 站在桥上：镜头附近（水平 9 米内）、桥面以上的栏杆和护墙变半透明（抖动镂空，不用排序透明），看向栏杆那边时不挡视线
+function addFade(mat, near = 4, far = 9, keep0 = .22) {
+  if (!mat || mat.userData.faded) return;
+  mat.userData.faded = true;
+  const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey.bind(mat);
+  mat.onBeforeCompile = (sh, rr) => {
+    if (prev) prev(sh, rr);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vFadeW;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        vec4 fw_ = vec4(transformed, 1.);
+        #ifdef USE_INSTANCING
+          fw_ = instanceMatrix * fw_;
+        #endif
+        vFadeW = (modelMatrix * fw_).xyz;`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vFadeW;')
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        {
+          float dh = length(vFadeW.xz - cameraPosition.xz), up = vFadeW.y - cameraPosition.y;
+          if (up > -1.6 && up < 4.) {
+            float keep = mix(${keep0.toFixed(2)}, 1., smoothstep(${near.toFixed(1)}, ${far.toFixed(1)}, dh));
+            if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > keep) discard;
+          }
+        }`);
+  };
+  mat.customProgramCacheKey = () => prevKey() + `|fade${near},${far},${keep0}`;
+  mat.needsUpdate = true;
+}
+// 实景只加载观景点周围这么远（米）；再远的只靠地标标签指方向，省流量、省手机内存
+const PHOTO_R = Math.max(1000, Number(new URLSearchParams(location.search).get('pr') ?? 2000));   // 至少 1 公里：近处的楼模型在实景模式下不建
+const tileCam = new THREE.PerspectiveCamera();
+// 水面抬高多少（米）：Google 三维里的河面和激光扫描的水位不完全一样，抬一点免得被它的河面盖住
+const WATER_LIFT = Number(new URLSearchParams(location.search).get('wlift') ?? 0.6);
+async function setupPhoto() {
+  try {
+    if (!photo) {
+      const [{ GoogleTilesRenderer, TilesRenderer, CesiumIonAuthPlugin }, { DRACOLoader }] = await Promise.all([
+        import('./lib/3d-tiles-renderer/index.js'), import('three/addons/loaders/DRACOLoader.js')]);
+      if (window.CESIUM_TOKEN) {
+        // Cesium ion 免费账号里自带的 Google Photorealistic 3D Tiles（资源号 2275207）
+        photo = new TilesRenderer();
+        photo.registerPlugin(new CesiumIonAuthPlugin({ apiToken: window.CESIUM_TOKEN, assetId: '2275207', autoRefreshToken: true }));
+      } else photo = new GoogleTilesRenderer(window.GMAPS_KEY);
+      // 越小越精细（下载越多）；Google 的插件加载根节点时会改回 40，所以加载完再设一次。手机上放宽一点保流畅
+      const PHONE = matchMedia('(pointer: coarse)').matches;
+      const ERR = PHONE ? 24 : 12;
+      photo.errorTarget = ERR;
+      if (PHONE) {
+        // 手机内存小：瓦片缓存默认 300–400 MB 会把网页撑崩（黑屏），压到 100 MB 以内；同时下载、解析的数量也少一点免得卡
+        Object.assign(photo.lruCache, { minSize: 300, maxSize: 500, minBytesSize: 60e6, maxBytesSize: 100e6 });
+        photo.downloadQueue.maxJobs = 6; photo.parseQueue.maxJobs = 2;
+        renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+      }
+      const draco = new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.6/');
+      const gl = new GLTFLoader(photo.manager); gl.setDRACOLoader(draco);
+      photo.manager.addHandler(/\.(gltf|glb)$/g, gl);
+      // 照片里已经有真实的光影：不再打灯，直接显示贴图（toneMapped false，颜色和 Google 地图里一样）
+      photo.addEventListener('load-model', ({ scene: sc }) => {
+        sc.traverse(o => { if (o.isMesh && o.material) { const map = o.material.map; o.material.dispose(); o.material = new THREE.MeshBasicMaterial({ map, toneMapped: false, color: photoTint }); addClip(o.material, false); } });
+        draw();
+      });
+      photo.addEventListener('load-tile-set', () => {
+        photo.errorTarget = ERR;
+        if (PHONE) { photo.downloadQueue.maxJobs = 6; photo.parseQueue.maxJobs = 2; }   // Google 插件会改回 30/10
+        updatePhotoCredit(); draw();
+      });
+      photo.addEventListener('tiles-load-end', () => { updatePhotoCredit(); draw(); });
+      photo.setCamera(tileCam);   // 只拿这台"近视"相机挑瓦片：远处的不下载
+      photoRoot = new THREE.Group(); photoRoot.rotation.y = Math.PI / 2; photoRoot.add(photo.group);
+      scene.add(photoRoot);
+    }
+    photo.setLatLonToYUp(spot.lat * THREE.MathUtils.DEG2RAD, spot.lon * THREE.MathUtils.DEG2RAD);
+    photoRoot.position.y = -GEOID_N;
+    // 自己的地形、楼、桥、树都藏起来（遮挡计算不受影响：那是用 LiDAR 算的）
+    // 近处那块地形（±700 米）整块交给实景；远处的地形、楼块、树和地标留着，只画切面以外的部分
+    terrain.forEach((m, i) => {
+      m.traverse(o => { if (o.isMesh) [].concat(o.material).forEach(mt => addClip(mt, true)); });
+    });
+    clipR.value = PHOTO_R;
+    if (buildingsGroup) buildingsGroup.visible = false;
+    if (photoWater) scene.remove(photoWater);
+    photoWater = new THREE.Group(); photoWater.position.y = WATER_LIFT;
+    const W = await fetch(`mesh/${spot.id}.water.json`).then(r => r.ok ? r.json() : null).catch(() => null);
+    const osmW = W && buildOsmWater(W);
+    if (osmW) photoWater.add(osmW);
+    else terrain.forEach(m => m.userData.waterMesh && photoWater.add(m.userData.waterMesh));   // 没有轮廓数据：退回网格水面
+    scene.add(photoWater);
+    document.body.classList.add('photo');
+  } catch (e) {
+    console.warn('Google 三维瓦片加载失败，退回自己的模型', e);
+    const u = new URL(location.href); u.searchParams.set('style', 'model'); location.replace(u); return;   // 实景模式没建自己的楼，重新以模型模式打开
+    if (photoRoot) photoRoot.visible = false;
+    if (photoWater) { scene.remove(photoWater); photoWater = null; }
+    clipR.value = 0; terrain.forEach(m => m.visible = true); if (buildingsGroup) buildingsGroup.visible = true;
+  }
+}
+const photoTint = new THREE.Color(1, 1, 1);
+// 按 OSM 河道 / 湖面轮廓铺水：边缘是平滑的真实岸线；水位取激光扫描里这块水的高度（多块扫描里优先用近处那块）
+function buildOsmWater(W) {
+  const grids = terrain.filter(m => m.userData.wAt);
+  const sampleH = (xs, zs, xe, ze) => {
+    const step = Math.max(6, Math.max(xe - xs, ze - zs) / 14);
+    for (const m of grids) {                    // terrain[0] 是近处网格，先用它
+      const v = [];
+      for (let x = xs; x <= xe; x += step) for (let z = zs; z <= ze; z += step) { const h = m.userData.wAt(x, z); if (isFinite(h)) v.push(h); }
+      if (v.length >= 3) { v.sort((a, b) => a - b); return v[v.length >> 1]; }
+    }
+    return NaN;
+  };
+  let riverH = NaN;
+  const parts = [];
+  const items = W.polys.map(([rv, outer, ...holes]) => {
+    let xs = Infinity, xe = -Infinity, zs = Infinity, ze = -Infinity;
+    for (let i = 0; i < outer.length; i += 2) { xs = Math.min(xs, outer[i]); xe = Math.max(xe, outer[i]); zs = Math.min(zs, outer[i + 1]); ze = Math.max(ze, outer[i + 1]); }
+    const h = sampleH(xs, zs, xe, ze);
+    if (rv && isFinite(h) && !isFinite(riverH)) riverH = h;
+    return { rv, outer, holes, h };
+  });
+  if (!isFinite(riverH)) riverH = items.filter(o => o.rv && isFinite(o.h)).map(o => o.h)[0] ?? NaN;
+  const v2 = (a) => { const o = []; for (let i = 0; i < a.length; i += 2) o.push(new THREE.Vector2(a[i], -a[i + 1])); return o; };
+  for (const it of items) {
+    const h = isFinite(it.h) ? it.h : it.rv ? riverH : NaN;   // 扫描范围外的那段河：用同一条河的水位
+    if (!isFinite(h) || it.outer.length < 6) continue;
+    const sh = new THREE.Shape(v2(it.outer));
+    it.holes.forEach(hh => hh.length >= 6 && sh.holes.push(new THREE.Path(v2(hh))));
+    const g = new THREE.ShapeGeometry(sh); g.rotateX(-Math.PI / 2); g.translate(0, h, 0);
+    const n = g.attributes.position.count;
+    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3));
+    g.setAttribute('water', new THREE.BufferAttribute(new Float32Array(n).fill(1), 1));
+    g.deleteAttribute('uv');
+    parts.push(g);
+  }
+  if (!parts.length) return null;
+  return new THREE.Mesh(mergeGeometries(parts), terrainMaterial());
+}
+function updatePhotoCredit() {
+  const a = photo && photo.getAttributions ? photo.getAttributions() : [];
+  const txt = a.map(x => x.value).filter(Boolean).join(' · ');
+  document.getElementById('credit').textContent = `三维影像 Google${txt ? ' · ' + txt : ''} · 日落遮挡用 Environment Agency LiDAR 计算`;
+}
+
+// 玩具风：墙角、屋檐下、树底下的柔和阴影（环境光遮蔽，GTAO）
+let composer = null, aoPass = null;
+function makeComposer() {
+  const sz = renderer.getSize(new THREE.Vector2());
+  composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  aoPass = new GTAOPass(scene, camera, sz.x, sz.y);
+  aoPass.updateGtaoMaterial({ radius: 6, distanceExponent: 1.5, thickness: 3, scale: 1.2, samples: 12, distanceFallOff: 1 });
+  aoPass.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
+  aoPass.blendIntensity = MAP ? 0.6 : 0.9;
+  composer.addPass(aoPass);
+  composer.addPass(new OutputPass());
+}
+function resize() {
+  renderer.setSize(innerWidth, innerHeight, false);
+  if (composer) { const sz = renderer.getSize(new THREE.Vector2()); composer.setSize(sz.x, sz.y); }
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); draw(); placeMini(); drawBig();
+}
+addEventListener('resize', resize);
+
+// —— 控件 ——
+const sel = document.getElementById('spot');
+// 下拉里只放短名字（去掉括号和后面的中文说明），每个地点一行，手机上的选择列表不会折成两三行
+const shortName = n => { const t = n.replace(/（.*?）/g, '').replace(/\s*[\u4e00-\u9fff].*$/, '').replace(/[\s·]+$/, '').trim() || n; return t.split(' · ').pop(); };
+sel.innerHTML = D.spots.map(s => `<option value="${s.id}">${shortName(s.name)}</option>`).join('');
+sel.value = spot.id;
+let glowRaw = null;
+let glowPct = null;    // 当前地点的晚霞可能性（伦敦各点几乎一样，挂在列表标题里）
+const spotWrap = document.querySelector('.spotWrap'), spotBtn = document.getElementById('spotBtn'), spotMenu = document.getElementById('spotMenu');
+function renderSpotMenu() {
+  spotBtn.textContent = shortName(spot.name);
+  document.getElementById('coord').innerHTML = `${spot.lat.toFixed(3)}°N<br>${Math.abs(spot.lon).toFixed(3)}°${spot.lon < 0 ? 'W' : 'E'}`;   // 显示只留三位小数，两行叠着；点一下复制完整坐标
+  const rows = D.spots.map(s => ({ s, day: s.days[dayIdx] })).filter(x => x.day)
+    .sort((a, b) => (b.day.lightMin - a.day.lightMin) || ((a.day.lost ?? 999) - (b.day.lost ?? 999)));
+  spotMenu.innerHTML = `<div class="hd">按这天日落前一小时能晒到太阳的分钟数排，越靠上越好${glowPct != null ? ` · 晚霞可能性 <b>${glowPct}%</b>` : ''}</div>` +
+    rows.map((x, i) => {
+      const m = x.day.lightMin, info = x.day.actual ? `☀ ${m} 分钟` : '看不到日落';
+      return `<button data-id="${x.s.id}" class="${x.s.id === spot.id ? 'on' : ''}" role="menuitem"><span class="rk">${i + 1}</span><span class="nm">${shortName(x.s.name)}</span><span class="info ${!x.day.actual ? 'none' : m >= 40 ? 'good' : ''}">${info}</span></button>`;
+    }).join('');
+  spotMenu.querySelectorAll('button').forEach(b => b.onclick = e => {
+    e.stopPropagation(); spotWrap.classList.remove('open');
+    if (b.dataset.id !== spot.id) { sel.value = b.dataset.id; sel.onchange(); }
+  });
+}
+// 点坐标：把完整精度的"纬度, 经度"复制到剪贴板（地图 App 里直接能粘贴搜索）
+document.getElementById('coord').onclick = async () => {
+  const el = document.getElementById('coord'), txt = `${spot.lat}, ${spot.lon}`;
+  let ok = false;
+  const native = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.copy;
+  if (native) { native.postMessage(txt); ok = true; }   // 在余晖 App 里：交给原生剪贴板
+  else try { await navigator.clipboard.writeText(txt); ok = true; } catch (e) {
+    const t = document.createElement('textarea'); t.value = txt; t.style.position = 'fixed'; t.style.opacity = '0';
+    document.body.appendChild(t); t.select(); t.setSelectionRange(0, txt.length);
+    try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
+    t.remove();
+  }
+  const old = el.innerHTML; el.innerHTML = ok ? '已复制<br>坐标' : txt; clearTimeout(el._t);
+  el._t = setTimeout(() => { el.innerHTML = old; }, ok ? 1400 : 4000);
+};
+spotBtn.onclick = e => { e.stopPropagation(); renderSpotMenu(); spotWrap.classList.toggle('open'); };
+document.addEventListener('click', e => { if (!spotWrap.contains(e.target)) spotWrap.classList.remove('open'); });
+renderSpotMenu();
+sel.onchange = () => {
+  spot = D.spots.find(s => s.id === sel.value);
+  renderSpotMenu();
+  history.replaceState(null, '', `?spot=${spot.id}&d=${spot.days[dayIdx].d}`);
+  loadSpot();
+};
+const dateEl = document.getElementById('date');
+// 一直留在后台、过了午夜再切回来：换到今天（保留机位；嵌在首页里的由首页自己刷新）
+{ const born = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date());
+  const chk = () => { if (!EMBED && document.visibilityState === 'visible' && new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date()) !== born) location.replace(`?spot=${spot.id}`); };
+  document.addEventListener('visibilitychange', chk); addEventListener('pageshow', chk); addEventListener('focus', chk); }
+dateEl.min = spot.days[Math.max(0, spot.days.findIndex(d => d.d === new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date())))].d; dateEl.max = spot.days[spot.days.length - 1].d;
+dateEl.onchange = () => {
+  const i = spot.days.findIndex(d => d.d === dateEl.value);
+  if (i >= 0) { dayIdx = i; history.replaceState(null, '', `?spot=${spot.id}&d=${dateEl.value}`); setupDay(true); loadClouds(); }
+};
+document.getElementById('time').oninput = () => { live = false; update(false); };
+document.getElementById('toWindow').onclick = () => { yaw = IDX[spot.id].windowAz; pitch = -1; applyView(); };
+document.getElementById('toSun').onclick = () => {
+  const [az, el] = sunPos(spot.lat, spot.lon, t0 + Number(document.getElementById('time').value) * 60e3);
+  yaw = az; pitch = Math.max(-3, el - 4); applyView();
+};
+let timer = null;
+document.getElementById('play').onclick = e => {
+  const s = document.getElementById('time');
+  live = false;
+  if (timer) { clearInterval(timer); timer = null; e.target.textContent = '▶'; return; }
+  if (Number(s.value) >= Number(s.max)) s.value = 0;
+  e.target.textContent = '❚❚';
+  timer = setInterval(() => {
+    s.value = Number(s.value) + 1; update(false);
+    if (Number(s.value) >= Number(s.max)) { clearInterval(timer); timer = null; e.target.textContent = '▶'; }
+  }, 120);
+};
+
+resize();
+loadSpot();
+window._dbg = { THREE, scene, camera, renderer, photo: () => photo, look: (y, p, f) => { yaw = y; pitch = p; if (f) setFov(f); applyView(); } };
+</script>
+<script src="music.js"></script>
+<script>YuhuiMusic.button(document.getElementById('music'))</script>
+</body>
+</html>
