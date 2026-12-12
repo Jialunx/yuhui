@@ -154,6 +154,26 @@ const SS = (() => {
     return { ...main, score: calibrate(raw), raw, lo: calibrate(lo), hi: calibrate(hi), n, yes, agree, yesW, detK, ensK, conf, lead,
       models: det.map(x => ({ ...x, name: MODEL_NAME[x.src] })), ens: ens.map(x => x.s), calibrated: !!(CAL().cal && CAL().cal.map), localCal: !(CAL().cal && CAL().cal.map) && localMap() ? localMap().n : 0 };
   }
+  // 日落可见度（sunset-visibility.js 的 SV，Geograph 拍摄记录回测）：和 prob() 同一套权重——5 个模型按回测权重占一半、51 个成员占一半。
+  // 只取一个时刻（拟合用的是日落后 10 分钟），不在前后取最大值。返回百分位均值、20%–80% 区间和文字。
+  function vis(fc, ms) {
+    if (!window.SV || !fc) return null;
+    const det = [], ens = [];
+    for (const m of fc.members || []) {
+      const v = at(fc, ms, m);
+      if (v) (m.kind === 'model' ? det : ens).push({ w: m.w, p: SV.visibility(v).pct });
+    }
+    if (!det.length) { const v = at(fc, ms); if (!v) return null; const r = SV.visibility(v); return { pct: r.pct, lo: r.pct, hi: r.pct, label: r.label }; }
+    const wm = det.reduce((a, x) => a + x.p * x.w, 0) / det.reduce((a, x) => a + x.w, 0);
+    const em = ens.length ? ens.reduce((a, x) => a + x.p, 0) / ens.length : wm;
+    const pct = ens.length ? 0.5 * wm + 0.5 * em : wm;
+    // 区间也按同一套权重取（加权分位数），这样均值总落在区间附近
+    const dw = det.reduce((a, x) => a + x.w, 0), half = ens.length ? 0.5 : 1;
+    const all = [...det.map(x => ({ p: x.p, w: half * x.w / dw })), ...ens.map(x => ({ p: x.p, w: 0.5 / ens.length }))].sort((a, b) => a.p - b.p);
+    const q = f => { let c = 0; for (const x of all) { c += x.w; if (c >= f) return x.p; } return all[all.length - 1].p; };
+    const label = pct >= 80 ? '很适合看日落' : pct >= 60 ? '适合' : pct >= 40 ? '一般' : pct >= 20 ? '不太好' : '基本看不到';
+    return { pct, lo: q(0.2), hi: q(0.8), label };
+  }
   const covers = (fc, ms) => fc && ms >= fc.times[0] && ms <= fc.times[fc.times.length - 1];
 
   function score({ L, M, H, P = 0 }) {
@@ -196,7 +216,8 @@ const SS = (() => {
       // 日落时刻本地（0–80 公里）的云量和往西 150–400 公里的低云，给表格用
       const c = at(fc, t0);
       const near3 = a => (a[0] + a[1] + a[2]) / 3, far3 = a => (a[3] + a[4] + a[5]) / 3;
-      return { d, sunset: t0, ok: true, ...best, low: near3(c.L), mid: near3(c.M), high: near3(c.H), upLow: far3(c.L), rain: c.P };
+      const v = vis(fc, t0 + 10 * 60e3);
+      return { d, sunset: t0, ok: true, ...best, vis: v, low: near3(c.L), mid: near3(c.M), high: near3(c.H), upLow: far3(c.L), rain: c.P };
     });
   }
 
@@ -211,5 +232,5 @@ const SS = (() => {
     return `${a}${b ? '、' + b : ''}认为${yes ? '会' : '不会'}有晚霞`;
   }
 
-  return { YES, voteText, UP_KM, MODELS, MODEL_NAME, destPoint, fetchClouds, at, prob, calibrate, covers, score, sunsetMs, week, ss, r2 };
+  return { YES, voteText, UP_KM, MODELS, MODEL_NAME, destPoint, fetchClouds, at, prob, vis, calibrate, covers, score, sunsetMs, week, ss, r2 };
 })();

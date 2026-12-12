@@ -19,6 +19,8 @@
 <script src="verify-data.js"></script>
 <script src="uk-coast.js"></script>
 <script src="config.js"></script>
+<script src="sunset-visibility.js"></script>
+<script src="sv-research.js"></script>
 <script src="sunset-score.js"></script>
 <style>
   :root {
@@ -116,6 +118,20 @@
   .src { columns: 2; column-gap:30px; font-size:var(--fs-s); line-height:1.6; color:var(--fg-2); }
   .src p { margin:0 0 10px; break-inside:avoid; }
   footer { padding:30px 0 calc(40px + env(safe-area-inset-bottom)); color:var(--muted); font-size:var(--fs-xs); }
+  /* 日落可见度回测图 */
+  .figs { display:grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap:22px; }
+  .fig { background:var(--bg-2); border:1px solid var(--hair); border-radius:16px; padding:16px 18px 14px; min-width:0; }
+  .fig h3 { font-size:var(--fs-m); margin:0 0 2px; font-weight:600; }
+  .fig h3 .k { color:var(--amber); font-family:var(--mono); margin-right:8px; }
+  .fig .cap { color:var(--muted); font-size:var(--fs-xs); line-height:1.55; margin:8px 0 0; }
+  .fig svg { width:100%; height:auto; display:block; margin-top:6px; overflow:visible; }
+  .fig svg text { fill:var(--fg-2); font:11px var(--mono); }
+  .fig svg .t { fill:var(--fg-2); font:11.5px var(--font); }
+  .fig svg .ax { stroke:rgba(255,255,255,.28); stroke-width:1; fill:none; }
+  .fig svg .gr { stroke:rgba(255,255,255,.06); stroke-width:1; }
+  .keys { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:var(--fs-xs); color:var(--fg-2); margin-top:6px; }
+  .keys i { display:inline-block; width:14px; height:3px; border-radius:2px; vertical-align:middle; margin-right:6px; }
+  @media (max-width: 860px) { .figs { grid-template-columns: minmax(0, 1fr); } .fig { padding:14px 12px 12px; } }
   @media (max-width: 860px) {
     .wrap { padding:0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
     h1 { font-size:26px; }
@@ -276,6 +292,25 @@
     <h3>5　最终结果</h3>
     <div id="final"></div>
   </div>
+  <div class="card" style="margin-top:26px">
+    <h3>6　日落可见度（另一项指标）</h3>
+    <p class="note" style="margin:0">衡量这次日落值不值得去看、去拍，不专门指火烧云，和上面的晚霞可能性并列参考。用同样 6 个点的低、中、高云量，取日落后 10 分钟这一刻，经条件 logistic 回归换算为历史百分位：值为 70 表示条件好于历史上 70% 的日落时刻。基于 2015–2024 年 2722 次真实拍摄记录验证（Geograph，CC BY-SA）：每个有人拍了日落的日子配 10 个同地点、同季节的对照日，云量取 ERA5 再分析。5 折交叉验证 AUC 0.680，只看晴不晴的基线为 0.629。注意：回测用的是实况云量，不含预报误差；样本覆盖全英国。</p>
+    <div id="visCalc"></div>
+  </div>
+</section>
+
+<section class="wrap" id="svr" hidden>
+  <h2>日落可见度 · 回测</h2>
+  <p class="sub" id="svrSub"></p>
+  <div class="figs">
+    <div class="fig"><h3><span class="k">a</span>样本：有人拍了日落的地点和月份</h3><svg id="figMap" viewBox="0 0 400 300"></svg><p class="cap" id="capMap"></p></div>
+    <div class="fig"><h3><span class="k">b</span>ROC：能不能把拍摄日和对照日分开</h3><svg id="figRoc" viewBox="0 0 400 300"></svg><div class="keys" id="keyRoc"></div><p class="cap">所有拍摄日与对照日合在一起画的 ROC，越靠左上越好；对角虚线是随机猜。括号内为匹配 AUC（每个拍摄日只和自己的 10 个对照日比）及 95% 区间，这是主指标。可见度用的是 5 折交叉验证的预测。</p></div>
+    <div class="fig"><h3><span class="k">c</span>分季节的匹配 AUC</h3><svg id="figSea" viewBox="0 0 400 260"></svg><div class="keys" id="keySea"></div><p class="cap">点为估计值，横线为按病例组重抽样的 95% 区间；虚线 0.5 = 没有区分能力。</p></div>
+    <div class="fig"><h3><span class="k">d</span>指数越高，拍日落的人越多</h3><svg id="figLift" viewBox="0 0 400 260"></svg><p class="cap">把交叉验证的指数按对照日分成 5 档，各档里拍摄日出现的频率 ÷ 对照日出现的频率。1 = 平均水平；误差线为 95% 区间。</p></div>
+    <div class="fig"><h3><span class="k">e</span>每一项云量的作用</h3><svg id="figCoef" viewBox="0 0 400 330"></svg><p class="cap" id="capCoef"></p></div>
+    <div class="fig"><h3><span class="k">f</span>响应面：头顶低云 × 西边中云</h3><svg id="figSurf" viewBox="0 0 400 300"></svg><p class="cap">两项作用最强的云量，其余取样本中位数；颜色为可见度指数（历史百分位）。横轴是观景点头顶 0–30 km 的低云，纵轴是往日落方向 80–400 km 的中云（挡住阳光）。左下角最好：头顶没有低云、西边光路通透。</p></div>
+  </div>
+  <p class="note" id="svrNote"></p>
 </section>
 
 <section class="wrap">
@@ -299,6 +334,8 @@
     <p><b>云量观测</b>　METAR，Iowa Environmental Mesonet 存档。</p>
     <p><b>地面相机</b>　TfL JamCam。Powered by TfL Open Data；含 OS 数据 © Crown copyright and database rights 2016。</p>
     <p><b>地形与建筑</b>　Environment Agency 1 m LiDAR（OGL）；© OpenStreetMap contributors（ODbL）。</p>
+    <p><b>日落拍摄记录</b>　Geograph Britain and Ireland 项目，照片元数据，CC BY-SA 2.0。用于验证日落可见度指数。</p>
+    <p><b>云量再分析</b>　ERA5，Copernicus Climate Change Service。</p>
     <p><b>海岸线</b>　Natural Earth。</p>
   </div>
 </section>
@@ -545,6 +582,143 @@ function renderCalc() {
     <div class="final"><span class="big">${pct(best.score)}</span><span class="pill ${cls}">${best.conf}</span><span class="note">${SS.voteText(best)}。两组各占一半计算，意见一致的比例为 ${pct(best.agree)}：≥ 80% 为把握较大，60–80% 为把握一般，&lt; 60% 为分歧大。提前 3 天以上的预报仅供参考。</span></div>`;
 }
 
+function renderVis() {
+  const el = document.getElementById('visCalc');
+  const v = fc && SS.vis(fc, sunsetT + 10 * 60e3);
+  if (!v) { el.innerHTML = ''; return; }
+  el.innerHTML = `<div class="final"><span class="big">${Math.round(v.pct)}</span><span class="pill">${v.label}</span><span class="note">取 ${fmt(sunsetT + 10 * 60e3)}。和晚霞可能性同一套权重：5 家机构按回测权重占一半，ECMWF 51 次占一半。多数模拟落在 ${Math.round(v.lo)}–${Math.round(v.hi)}。≥ 80 很适合看日落，≥ 60 适合，≥ 40 一般，≥ 20 不太好。</span></div>`;
+}
+
+// —— 日落可见度回测图（数据：sv-research.js，由 research_figs.py 从 Geograph × ERA5 回测算出）——
+function renderResearch() {
+  const R = window.SV_RESEARCH;
+  if (!R) return;
+  document.getElementById('svr').hidden = false;
+  const C = { model: '#f0a35e', fire: '#c9a2ff', clear: '#8fb8ff' };
+  const NAME = { model: '日落可见度', fire: '余晖火烧云指数', clear: '只看晴不晴' };
+  const f2 = v => v.toFixed(2), f3 = v => v.toFixed(3);
+  const sc = (d0, d1, r0, r1) => v => r0 + (v - d0) / (d1 - d0) * (r1 - r0);
+  const el = (id, h) => { document.getElementById(id).innerHTML = h; };
+  const keys = (id, ks, lab) => el(id, ks.map(k => `<span><i style="background:${C[k]}"></i>${lab(k)}</span>`).join(''));
+  document.getElementById('svrSub').innerHTML = `用 Geograph 上 ${R.years} 年 <b>${R.n_cases}</b> 个“有人拍了日落”的日子检验上面的可见度指数：每个拍摄日配 10 个同一地点、同一季节（±15 天）没人拍日落的对照日（共 ${R.n_controls.toLocaleString()} 个），云量取 ERA5 再分析在日落后 10 分钟、往日落方向 0–400 km 的 6 个点。模型是条件 logistic 回归：每个拍摄日只和自己的对照日比，地点、季节、摄影者习惯的影响因此抵消。`;
+  document.getElementById('svrNote').textContent = `说明：ERA5 是事后的“实况”云量，没有预报误差，实际使用时的区分能力会低一些；样本覆盖全英国，不只伦敦；“拍了日落”只说明有人觉得值得拍，不等于出现了火烧云。余晖火烧云指数在这里没有降水项（ERA5 样本没有逐点降水）。置信区间均为按病例组重抽样（AUC ${R.b_auc} 次、系数 ${R.b_coef} 次）。`;
+
+  // a 地图 + 月份
+  { const W = 400, H = 300, x = sc(-8.2, 2.0, 8, 232), y = sc(58.6, 49.8, 6, H - 8);
+    let h = '<defs><clipPath id="mapClip"><rect x="0" y="0" width="244" height="300"/></clipPath></defs><g clip-path="url(#mapClip)">';
+    for (const r of window.UK_COAST || []) {
+      { let a = Infinity, b = -Infinity; for (let i = 0; i < r.length; i += 2) { a = Math.min(a, r[i]); b = Math.max(b, r[i]); } if (b - a > 10) continue; }   // 跳过被裁过的欧洲大陆（框边会画成直线）
+      let d = ''; for (let i = 0; i < r.length; i += 2) d += (i ? 'L' : 'M') + x(r[i]).toFixed(1) + ' ' + y(r[i + 1]).toFixed(1); h += `<path d="${d}" fill="#1d1f24" stroke="rgba(255,255,255,.22)" stroke-width=".7"/>`; }
+    h += '</g>' + R.pts.filter(([a]) => a <= 58.6).map(([a, o]) => `<circle cx="${x(o).toFixed(1)}" cy="${y(a).toFixed(1)}" r="1.5" fill="${C.model}" fill-opacity=".55"/>`).join('');
+    const mx = Math.max(...R.month), bx = 262, bw = 10, by = 270, bh = 120;
+    h += `<text class="t" x="${bx}" y="${by - bh - 14}">按月份</text>`;
+    R.month.forEach((n, i) => { const hh = n / mx * bh; h += `<rect x="${bx + i * (bw + 1.2)}" y="${by - hh}" width="${bw}" height="${hh}" fill="${C.model}" fill-opacity=".8"><title>${i + 1} 月：${n} 次</title></rect>`; });
+    h += `<line class="ax" x1="${bx}" x2="${bx + 12 * (bw + 1.2)}" y1="${by}" y2="${by}"/>`;
+    [1, 6, 12].forEach(m => h += `<text x="${bx + (m - 1) * (bw + 1.2) + bw / 2}" y="${by + 13}" text-anchor="middle">${m}</text>`);
+    h += `<text x="${bx}" y="${by - bh - 2}">${mx}</text>`;
+    el('figMap', h);
+    document.getElementById('capMap').textContent = `${R.pts.length} 个地点（取整到约 10 km）。10–12 月最多：日落早，下班路上就能拍到；3–5 月最少。`;
+  }
+
+  // 通用坐标轴
+  function axes(W, H, m, xt, yt, xs, ys, xl, yl) {
+    let h = '';
+    yt.forEach(v => h += `<line class="gr" x1="${m.l}" x2="${W - m.r}" y1="${ys(v)}" y2="${ys(v)}"/><text x="${m.l - 6}" y="${ys(v) + 4}" text-anchor="end">${v}</text>`);
+    xt.forEach(v => h += `<text x="${xs(v)}" y="${H - m.b + 15}" text-anchor="middle">${v}</text>`);
+    h += `<path class="ax" d="M${m.l} ${m.t}V${H - m.b}H${W - m.r}"/>`;
+    if (xl) h += `<text class="t" x="${(m.l + W - m.r) / 2}" y="${H - 4}" text-anchor="middle">${xl}</text>`;
+    if (yl) h += `<text class="t" transform="translate(12 ${(m.t + H - m.b) / 2}) rotate(-90)" text-anchor="middle">${yl}</text>`;
+    return h;
+  }
+
+  // b ROC
+  { const W = 400, H = 300, m = { l: 46, r: 12, t: 10, b: 38 }, xs = sc(0, 1, m.l, W - m.r), ys = sc(0, 1, H - m.b, m.t);
+    let h = axes(W, H, m, [0, .2, .4, .6, .8, 1], [0, .2, .4, .6, .8, 1], xs, ys, '误报率（对照日被判为好）', '命中率（拍摄日被判为好）');
+    h += `<line x1="${xs(0)}" y1="${ys(0)}" x2="${xs(1)}" y2="${ys(1)}" stroke="rgba(255,255,255,.25)" stroke-dasharray="4 4"/>`;
+    for (const k of ['clear', 'fire', 'model']) h += `<path d="${R.roc[k].map((p, i) => (i ? 'L' : 'M') + xs(p[0]).toFixed(1) + ' ' + ys(p[1]).toFixed(1)).join('')}" fill="none" stroke="${C[k]}" stroke-width="${k === 'model' ? 2.4 : 1.6}"/>`;
+    el('figRoc', h);
+    keys('keyRoc', ['model', 'fire', 'clear'], k => `${NAME[k]}（${f3(R.auc[k][0])}，${f3(R.auc[k][1])}–${f3(R.auc[k][2])}）`);
+  }
+
+  // c 分季节
+  { const W = 400, H = 260, m = { l: 74, r: 14, t: 8, b: 36 }, lo = 0.45, hi = 0.78, xs = sc(lo, hi, m.l, W - m.r);
+    const S = [['DJF', '冬 12–2 月'], ['MAM', '春 3–5 月'], ['JJA', '夏 6–8 月'], ['SON', '秋 9–11 月']], rowH = (H - m.t - m.b) / S.length;
+    let h = '';
+    [.5, .55, .6, .65, .7, .75].forEach(v => h += `<line class="gr" x1="${xs(v)}" x2="${xs(v)}" y1="${m.t}" y2="${H - m.b}"/><text x="${xs(v)}" y="${H - m.b + 15}" text-anchor="middle">${v.toFixed(2)}</text>`);
+    h += `<line x1="${xs(.5)}" x2="${xs(.5)}" y1="${m.t}" y2="${H - m.b}" stroke="rgba(255,255,255,.3)" stroke-dasharray="4 4"/>`;
+    h += `<text class="t" x="${(m.l + W - m.r) / 2}" y="${H - 4}" text-anchor="middle">匹配 AUC</text>`;
+    S.forEach(([s, nm], i) => {
+      const yc = m.t + rowH * (i + .5), d = R.seasons[s];
+      h += `<text class="t" x="${m.l - 8}" y="${yc - 2}" text-anchor="end">${nm}</text><text x="${m.l - 8}" y="${yc + 12}" text-anchor="end" style="fill:var(--muted)">n=${d.n}</text>`;
+      ['model', 'fire', 'clear'].forEach((k, j) => { const yy = yc + (j - 1) * 9, [v, a, b] = d[k];
+        h += `<line x1="${xs(a)}" x2="${xs(b)}" y1="${yy}" y2="${yy}" stroke="${C[k]}" stroke-width="1.6"/><circle cx="${xs(v)}" cy="${yy}" r="${k === 'model' ? 4 : 3}" fill="${C[k]}"><title>${NAME[k]} ${f3(v)}（${f3(a)}–${f3(b)}）</title></circle>`; });
+    });
+    el('figSea', h);
+    keys('keySea', ['model', 'fire', 'clear'], k => NAME[k]);
+  }
+
+  // d 分档
+  { const W = 400, H = 260, m = { l: 46, r: 12, t: 10, b: 38 }, top = Math.max(2.4, ...R.lift.map(l => l.ci[1])) * 1.05;
+    const n = R.lift.length, bw = (W - m.l - m.r) / n, ys = sc(0, top, H - m.b, m.t);
+    const yt = [0, .5, 1, 1.5, 2, 2.5, 3].filter(v => v <= top);
+    let h = axes(W, H, m, [], yt, () => 0, ys, '可见度指数分档', '相对频率（× 平均）');
+    R.lift.forEach((l, i) => { const x0 = m.l + i * bw + bw * .18, w = bw * .64, cx = x0 + w / 2;
+      const col = l.v >= 1 ? C.model : '#6d6a66';
+      h += `<rect x="${x0}" y="${ys(l.v)}" width="${w}" height="${ys(0) - ys(l.v)}" fill="${col}" fill-opacity=".85" rx="3"><title>${l.lo}–${l.hi}：${f2(l.v)}×（${f2(l.ci[0])}–${f2(l.ci[1])}）</title></rect>`;
+      h += `<path d="M${cx} ${ys(l.ci[0])}V${ys(l.ci[1])}M${cx - 5} ${ys(l.ci[0])}h10M${cx - 5} ${ys(l.ci[1])}h10" stroke="var(--fg)" stroke-width="1.2" fill="none"/>`;
+      h += `<text x="${cx}" y="${ys(l.ci[1]) - 6}" text-anchor="middle" style="fill:var(--fg)">${f2(l.v)}×</text>`;
+      h += `<text x="${cx}" y="${H - m.b + 15}" text-anchor="middle">${l.lo}–${l.hi}</text>`; });
+    h += `<line x1="${m.l}" x2="${W - m.r}" y1="${ys(1)}" y2="${ys(1)}" stroke="rgba(255,255,255,.45)" stroke-dasharray="4 4"/>`;
+    el('figLift', h);
+  }
+
+  // e 系数（每 1 个标准差的优势比，对数轴）
+  { const LAB = { low_near: '近处低云 0–30 km', mid_near: '近处中云 0–30 km', low_80: '低云 80 km', mid_80: '中云 80 km', low_mid: '低云 150–250 km', mid_mid: '中云 150–250 km', low_far: '低云 400 km', mid_far: '中云 400 km', high_0: '头顶高云', canvas: '画布（中或高云）', canvas_sq: '画布²' };
+    const rows = [...R.coef].sort((a, b) => a.b - b.b), W = 400, H = 330, m = { l: 150, r: 14, t: 6, b: 38 };
+    const lo = Math.log(0.6), hi = Math.log(1.35), xs = sc(lo, hi, m.l, W - m.r), rh = (H - m.t - m.b) / rows.length;
+    let h = '';
+    [0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3].forEach(v => h += `<line class="gr" x1="${xs(Math.log(v))}" x2="${xs(Math.log(v))}" y1="${m.t}" y2="${H - m.b}"/><text x="${xs(Math.log(v))}" y="${H - m.b + 15}" text-anchor="middle">${v.toFixed(1)}</text>`);
+    h += `<line x1="${xs(0)}" x2="${xs(0)}" y1="${m.t}" y2="${H - m.b}" stroke="rgba(255,255,255,.45)" stroke-dasharray="4 4"/>`;
+    h += `<text class="t" x="${(m.l + W - m.r) / 2}" y="${H - 4}" text-anchor="middle">优势比（每增加 1 个标准差，对数轴）</text>`;
+    rows.forEach((r, i) => { const yc = m.t + rh * (i + .5), sig = r.lo > 0 || r.hi < 0, col = !sig ? '#8a8680' : r.b > 0 ? C.model : C.clear;
+      const cl = v => Math.max(lo, Math.min(hi, v));
+      h += `<text class="t" x="${m.l - 8}" y="${yc + 4}" text-anchor="end" style="fill:${sig ? 'var(--fg)' : 'var(--muted)'}">${LAB[r.f] || r.f}</text>`;
+      h += `<line x1="${xs(cl(r.lo))}" x2="${xs(cl(r.hi))}" y1="${yc}" y2="${yc}" stroke="${col}" stroke-width="1.8"/><rect x="${xs(cl(r.b)) - 4}" y="${yc - 4}" width="8" height="8" fill="${col}"><title>${LAB[r.f]}：OR ${f2(Math.exp(r.b))}（${f2(Math.exp(r.lo))}–${f2(Math.exp(r.hi))}）</title></rect>`; });
+    el('figCoef', h);
+    document.getElementById('capCoef').innerHTML = `小于 1：这项云越多，越少人拍日落；大于 1：越多越好。灰色为 95% 区间跨过 1（不显著）。最强的信号是<b>观景点头顶的低云</b>，其次是往日落方向 <b>80–400 km 的中云</b>（挡住阳光）；头顶的中高云“画布”略有加分，“画布²”的区间跨过 1，说不清“太满反而不好”。各项云量彼此相关，单项系数要合起来看。`;
+  }
+
+  // f 响应面
+  { const G = R.surf.grid, Z = R.surf.z, W = 400, H = 300, m = { l: 46, r: 56, t: 8, b: 38 }, n = G.length;
+    const cw = (W - m.l - m.r) / n, ch = (H - m.t - m.b) / n;
+    const col = v => { const t = v / 100, a = [36, 34, 48], b = [140, 70, 110], c = [240, 163, 94], d = [255, 232, 180];
+      const seg = t < .4 ? [a, b, t / .4] : t < .8 ? [b, c, (t - .4) / .4] : [c, d, (t - .8) / .2];
+      return `rgb(${seg[0].map((x, i) => Math.round(x + (seg[1][i] - x) * seg[2])).join(',')})`; };
+    let h = '';
+    Z.forEach((row, i) => row.forEach((v, j) => { h += `<rect x="${(m.l + j * cw).toFixed(1)}" y="${(H - m.b - (i + 1) * ch).toFixed(1)}" width="${(cw + .6).toFixed(1)}" height="${(ch + .6).toFixed(1)}" fill="${col(v)}"><title>头顶低云 ${Math.round(G[j] * 100)}%，西边中云 ${Math.round(G[i] * 100)}%：${Math.round(v)}</title></rect>`; }));
+    // 等值线（20/40/60/80），在格点中心上做 marching squares
+    const px = (i, j) => [m.l + (j + .5) * cw, H - m.b - (i + .5) * ch];
+    [20, 40, 60, 80].forEach(lv => {
+      let d = '', lab = null;
+      for (let i = 0; i < n - 1; i++) for (let j = 0; j < n - 1; j++) {
+        const v = [Z[i][j], Z[i][j + 1], Z[i + 1][j + 1], Z[i + 1][j]], c = [[i, j], [i, j + 1], [i + 1, j + 1], [i + 1, j]], pts = [];
+        for (let e = 0; e < 4; e++) { const a = v[e], b = v[(e + 1) % 4]; if ((a - lv) * (b - lv) < 0) { const t = (lv - a) / (b - a), p0 = px(...c[e]), p1 = px(...c[(e + 1) % 4]); pts.push([p0[0] + t * (p1[0] - p0[0]), p0[1] + t * (p1[1] - p0[1])]); } }
+        for (let k = 0; k + 1 < pts.length; k += 2) { d += `M${pts[k][0].toFixed(1)} ${pts[k][1].toFixed(1)}L${pts[k + 1][0].toFixed(1)} ${pts[k + 1][1].toFixed(1)}`; if (!lab && j > n / 3) lab = pts[k]; }
+      }
+      h += `<path d="${d}" stroke="rgba(0,0,0,.45)" stroke-width="1" fill="none"/>`;
+      if (lab) h += `<text x="${lab[0].toFixed(1)}" y="${(lab[1] - 3).toFixed(1)}" text-anchor="middle" style="fill:rgba(0,0,0,.7);font-weight:600">${lv}</text>`;
+    });
+    const xs = sc(0, 1, m.l, W - m.r), ys = sc(0, 1, H - m.b, m.t);
+    h += `<path class="ax" d="M${m.l} ${m.t}V${H - m.b}H${W - m.r}"/>`;
+    [0, .25, .5, .75, 1].forEach(v => { h += `<text x="${xs(v)}" y="${H - m.b + 15}" text-anchor="middle">${v * 100}%</text><text x="${m.l - 6}" y="${ys(v) + 4}" text-anchor="end">${v * 100}%</text>`; });
+    h += `<text class="t" x="${(m.l + W - m.r) / 2}" y="${H - 4}" text-anchor="middle">头顶低云（0–30 km）</text><text class="t" transform="translate(12 ${(m.t + H - m.b) / 2}) rotate(-90)" text-anchor="middle">西边中云（80–400 km）</text>`;
+    const lx = W - m.r + 14, lh = H - m.t - m.b;
+    for (let k = 0; k < 50; k++) h += `<rect x="${lx}" y="${(m.t + lh * (1 - (k + 1) / 50)).toFixed(1)}" width="10" height="${(lh / 50 + .5).toFixed(1)}" fill="${col(k * 2 + 1)}"/>`;
+    [0, 50, 100].forEach(v => h += `<text x="${lx + 14}" y="${(m.t + lh * (1 - v / 100) + 4).toFixed(1)}">${v}</text>`);
+    el('figSurf', h);
+  }
+}
+
 function renderSkill() {
   const sk = CAL.skill;
   if (!sk || !sk.models) { document.getElementById('skillSub').textContent = '还没有回测数据。'; return; }
@@ -580,12 +754,12 @@ async function load() {
   size(); grid = null; drawMap(); setSat();
   fc = await SS.fetchClouds(ref.lat, ref.lon, ref.days[0].astroAz);
   if (fc && !SS.covers(fc, sunsetT + 20 * 60e3)) fc = null;
-  renderCalc();
+  renderCalc(); renderVis();
   try { grid = await loadGrid(dates[di]); } catch (e) { grid = null; document.getElementById('explain').innerHTML += '<br><span class="note">格点数据不可用。</span>'; }
   drawMap();
 }
 addEventListener('resize', () => { size(); drawMap(); setSat(); });
-renderSkill(); renderTruth();
+renderSkill(); renderTruth(); renderResearch();
 document.getElementById('foot').innerHTML = (CAL.updated ? `检验更新：${new Date(CAL.updated).toLocaleString('en-GB', { timeZone: 'Europe/London' })} · ` : '') + '<a href="privacy.html">隐私与数据出处</a>';
 load();
 </script>

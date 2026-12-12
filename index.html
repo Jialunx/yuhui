@@ -18,6 +18,7 @@
 <script src="sun.js"></script>
 <script src="calib.js"></script>
 <script src="config.js"></script>
+<script src="sunset-visibility.js"></script>
 <script src="sunset-score.js"></script>
 <style>
   :root {
@@ -88,6 +89,8 @@
   .conf b { font-weight:600; color:var(--fg-2); }
   .conf a { color:#e8935a; text-decoration:none; white-space:nowrap; }
   .day .cf { font-size:10.5px; opacity:.7; }
+  .day .vz { font-size:11px; color:var(--fg-2); margin-top:2px; }
+  .conf.vis { margin-top:4px; }
   .meta { text-align:right; font-size:13px; color:var(--fg-2); }
   .meta dl { display:grid; grid-template-columns: auto auto; gap:6px 22px; margin:0 0 22px; justify-content:end; }
   .meta dt { color:var(--muted); }
@@ -204,6 +207,7 @@
         <div id="lead"></div>
         <p class="why" id="why"></p>
         <p class="conf" id="conf"></p>
+        <p class="conf vis" id="vis" hidden></p>
       </div>
       <div class="meta">
         <dl id="meta"></dl>
@@ -218,7 +222,7 @@
     <div class="wrap">
       <div class="sh">
         <div><div class="eyebrow">The week ahead</div><h2>这一周的天空</h2></div>
-        <p>每一块的颜色按当天日落时的云量预报调出来：越红，越可能烧起来。百分比是晚霞可能性。点一块切换到那天。</p>
+        <p>每一块的颜色按当天日落时的云量预报调出来：越红，越可能烧起来。百分比是晚霞可能性；“可见度”是日落值不值得看（0–100，越高越好）。点一块切换到那天。</p>
       </div>
       <div class="week" id="weekRow"></div>
     </div>
@@ -429,6 +433,10 @@ function render() {
   document.getElementById('conf').innerHTML = w && w.ok && w.models && w.models.length
     ? `<b>${w.conf}</b> · ${SS.voteText(w)} · <a href="data.html?d=${date}">看数据和怎么算的 →</a>`
     : `<a href="data.html?d=${date}">看数据和怎么算的 →</a>`;
+  // 日落可见度：和上面的火烧云概率并列，衡量"值不值得去看/拍"（日落后 10 分钟这一刻）
+  const vEl = document.getElementById('vis'), v = w && w.ok && w.vis;
+  vEl.hidden = !v;
+  if (v) vEl.innerHTML = `<b>日落可见度 ${Math.round(v.pct)}</b> · ${v.label}${Math.round(v.hi) - Math.round(v.lo) >= 5 ? `（多数模拟在 ${Math.round(v.lo)}–${Math.round(v.hi)}）` : ''}。比历史上 ${Math.round(v.pct)}% 的日落条件更好；基于 2015–2024 年 2722 次真实拍摄记录验证（Geograph，CC BY-SA）`;
   document.getElementById('meta').innerHTML = `
     <dt>天文日落</dt><dd>${day.astro}</dd>
     <dt>方向</dt><dd>${Math.round(day.astroAz)}° ${dirName(day.astroAz)}</dd>
@@ -448,7 +456,7 @@ function render() {
       <div class="swatch" style="background:${skyCSS(x.score, true)}">
         ${top && x === top && top.score >= 0.2 ? '<span class="best">BEST</span>' : ''}<span class="sun"></span>
         <span class="pc num">${Math.round(x.score * 100)}%</span></div>
-      <div class="dn">${wk(d)}</div><div class="dd num">${cn(d)} · ${londonTime(x.sunset)}</div><div class="sh2">${x.short}</div>${x.conf && x.conf !== '把握较大' ? `<div class="cf">${x.conf}</div>` : ''}</button>`;
+      <div class="dn">${wk(d)}</div><div class="dd num">${cn(d)} · ${londonTime(x.sunset)}</div><div class="sh2">${x.short}</div>${x.vis ? `<div class="vz" title="日落可见度：${x.vis.label}">可见度 <span class="num">${Math.round(x.vis.pct)}</span></div>` : ''}${x.conf && x.conf !== '把握较大' ? `<div class="cf">${x.conf}</div>` : ''}</button>`;
   }).join('');
   document.querySelectorAll('.day').forEach(b => b.onclick = () => { idx = dates.indexOf(b.dataset.d); render(); });
 }
