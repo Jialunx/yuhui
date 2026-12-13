@@ -220,6 +220,9 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 const D = window.SUNSET_DATA, IDX = window.MESH_INDEX;
 const params = new URLSearchParams(location.search);
 const EMBED = params.has('embed');
+// 摆到任意机位（对照交通摄像头用）：cx 向东、cz 向南（米，相对观景点），ch 离地高度，yaw 真方位，pitch 俯仰，fov 竖直视场角
+const CAMQ = params.has('cx') ? { x: +params.get('cx'), z: +params.get('cz') || 0, h: +(params.get('ch') ?? 8),
+  y: params.has('cy') ? +params.get('cy') : null, yaw: +params.get('yaw') || 0, pitch: +params.get('pitch') || 0, fov: +params.get('fov') || 30 } : null;
 if (EMBED) document.body.classList.add('embed');
 let spot = D.spots.find(s => s.id === params.get('spot')) || D.spots.find(s => s.id === 'sky-garden');
 let dayIdx = spot.days.findIndex(d => d.d === params.get('d'));
@@ -2116,6 +2119,11 @@ async function loadSpot() {
       const x = camera.position.x + (fx.dx || 0), z = camera.position.z + (fx.dz || 0), g = terrain[0].userData.hAt(x, z);
       camera.position.set(x, isFinite(g) ? g + 1.6 : camera.position.y, z); eye = camera.position.y;
     } }
+  if (CAMQ) {
+    let g = NaN;
+    for (const t of terrain) if (t.userData && t.userData.hAt) { const h = t.userData.hAt(CAMQ.x, CAMQ.z); if (!isNaN(h)) { g = h; break; } }
+    camera.position.set(CAMQ.x, CAMQ.y ?? (isFinite(g) ? g : 5) + CAMQ.h, CAMQ.z); eye = camera.position.y;
+  }
   {   // 路：写实模型也画（以前只有玩具风画）；近处网格没有的地方用外圈地形的高度
     const [T, RL] = await Promise.all(['toy', 'rail'].map(k => fetch(`mesh/${spot.id}.${k}.json`).then(r => r.ok ? r.json() : null).catch(() => null)));
     const grids = terrain.filter(t => t.userData && t.userData.hAt);
@@ -2460,6 +2468,7 @@ function update(lookAtSun) {
     else if (pv) { yaw = pv.yaw; pitch = pv.pitch ?? -1; if (pv.fov) setFov(pv.fov); }
     else if (wAz != null) { yaw = wAz; pitch = -1; } else { yaw = az; pitch = Math.max(-3, el - 4); }
     if (EMBED) pitch = Math.max(pitch, 3);   // 主视觉：地平线压低，天空占大半
+    if (CAMQ) { yaw = CAMQ.yaw; pitch = CAMQ.pitch; setFov(CAMQ.fov); }
   }
   applyView();
 }
@@ -3045,7 +3054,7 @@ document.getElementById('play').onclick = e => {
 
 resize();
 loadSpot();
-window._dbg = { THREE, scene, camera, renderer, photo: () => photo, look: (y, p, f) => { yaw = y; pitch = p; if (f) setFov(f); applyView(); } };
+window._dbg = { THREE, scene, camera, renderer, fc: () => fc, draw: () => draw(), photo: () => photo, look: (y, p, f) => { yaw = y; pitch = p; if (f) setFov(f); applyView(); } };
 </script>
 <script src="music.js"></script>
 <script>YuhuiMusic.button(document.getElementById('music'))</script>
