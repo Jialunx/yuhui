@@ -91,6 +91,19 @@
   .day .cf { font-size:10.5px; opacity:.7; }
   .day .vz { font-size:11px; color:var(--fg-2); margin-top:2px; }
   .conf.vis { margin-top:4px; }
+  .conf.obs { margin-top:4px; }
+  .lab { display:inline-block; padding:1px 8px; border-radius:999px; font-size:12px; font-weight:600; }
+  .lab.burn { background:#e8935a; color:#1a1210; } .lab.meh { background:rgba(232,147,90,.25); color:#f2c19c; }
+  .lab.grey { background:rgba(255,255,255,.1); color:var(--fg-2); } .lab.na { background:none; color:var(--muted); font-weight:400; }
+  .truth { display:grid; gap:2px; max-width:720px; }
+  .truth .tr { display:grid; grid-template-columns: 92px 1fr 46px 92px; align-items:center; gap:14px; padding:9px 0; border-bottom:1px solid rgba(255,255,255,.07); font-size:13px; }
+  .truth .tr.hd { color:var(--muted); font-size:11.5px; letter-spacing:.04em; border-bottom-color:rgba(255,255,255,.14); }
+  .truth .bar2 { height:6px; border-radius:3px; background:rgba(255,255,255,.08); overflow:hidden; }
+  .truth .bar2 i { display:block; height:100%; background:linear-gradient(90deg,#8a6a55,#e8935a); }
+  .truth .pc2 { text-align:right; font-variant-numeric:tabular-nums; color:var(--fg-2); }
+  .truthNote { color:var(--muted); font-size:12.5px; margin-top:14px; max-width:720px; }
+  @media (max-width:560px) { .truth .tr { grid-template-columns: 92px 1fr 38px 82px; gap:8px; } }
+  .truth .tr > span:first-child { white-space:nowrap; }
   .meta { text-align:right; font-size:13px; color:var(--fg-2); }
   .meta dl { display:grid; grid-template-columns: auto auto; gap:6px 22px; margin:0 0 22px; justify-content:end; }
   .meta dt { color:var(--muted); }
@@ -208,6 +221,7 @@
         <p class="why" id="why"></p>
         <p class="conf" id="conf"></p>
         <p class="conf vis" id="vis" hidden></p>
+        <p class="conf obs" id="obs" hidden></p>
       </div>
       <div class="meta">
         <dl id="meta"></dl>
@@ -225,6 +239,17 @@
         <p>每一块的颜色按当天日落时的云量预报调出来：越红，越可能烧起来。百分比是晚霞可能性；“可见度”是日落值不值得看（0–100，越高越好）。点一块切换到那天。</p>
       </div>
       <div class="week" id="weekRow"></div>
+    </div>
+  </section>
+
+  <section id="truthSec" hidden>
+    <div class="wrap">
+      <div class="sh">
+        <div><div class="eyebrow">Forecast vs reality</div><h2>预报准不准</h2></div>
+        <p>每天日落前后，程序自动看伦敦约 100 个 TfL 交通摄像头里的天空，判断实际有没有晚霞，和当天上午发出的预报放在一起。预报和结果都自动存进公开仓库，事后改不了。</p>
+      </div>
+      <div class="truth" id="truth"></div>
+      <p class="truthNote" id="truthNote"></p>
     </div>
   </section>
 
@@ -257,6 +282,7 @@ const dates = D.spots[0].days.map(d => d.d);
 const TODAY = Math.max(0, dates.indexOf(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date())));
 let FC_STALE = null;
 let idx = TODAY, openId = null, WEEK = {}, heroKey = '';
+let TRUTH = [];   // 预报 vs 实测（下面从公开存档读）
 
 // —— 地区：按离 Charing Cross 的方向分组；"离我最近"用手机定位（只存在本机） ——
 const AREAS = [['all', '全伦敦'], ['center', '市中心 · 河边'], ['north', '北伦敦'], ['southeast', '东南'], ['west', '西伦敦'], ['near', '离我最近']];
@@ -437,6 +463,7 @@ function render() {
   const vEl = document.getElementById('vis'), v = w && w.ok && w.vis;
   vEl.hidden = !v;
   if (v) vEl.innerHTML = `<b>日落可见度 ${Math.round(v.pct)}</b> · ${v.label}${Math.round(v.hi) - Math.round(v.lo) >= 5 ? `（多数模拟在 ${Math.round(v.lo)}–${Math.round(v.hi)}）` : ''}。比历史上 ${Math.round(v.pct)}% 的日落条件更好；基于 2015–2024 年 2722 次真实拍摄记录验证（Geograph，CC BY-SA）`;
+  renderObs();
   document.getElementById('meta').innerHTML = `
     <dt>天文日落</dt><dd>${day.astro}</dd>
     <dt>方向</dt><dd>${Math.round(day.astroAz)}° ${dirName(day.astroAz)}</dd>
@@ -475,6 +502,50 @@ document.addEventListener('keydown', e => {
   if (e.key === 'ArrowRight') document.getElementById('next').click();
 });
 render();
+
+// —— 预报 vs 实测：从公开存档仓库读（每天日落后自动推送），App 不用重装也能看到最新结果 ——
+const LOG = 'https://raw.githubusercontent.com/Jialunx/london-sunset-log/main/';
+const LOG_START = '2026-12-11';
+const OBS_NAME = { burn: '晚霞显著', meh: '有一点颜色', grey: '没有晚霞' };
+const labHTML = l => l ? `<span class="lab ${l}">${OBS_NAME[l]}</span>` : '<span class="lab na">摄像头太少</span>';
+function renderObs() {
+  const el = document.getElementById('obs'), r = TRUTH.find(x => x.d === dates[idx]);
+  el.hidden = !(r && r.done);
+  if (r && r.done) el.innerHTML = `<b>实际：</b>${labHTML(r.label)} · TfL 交通摄像头在日落前后看到的${r.cams ? `（${r.cams} 个摄像头）` : ''}${r.p != null ? `；当天上午预报 ${Math.round(r.p * 100)}%` : ''}`;
+}
+function renderTruth() {
+  const rows = TRUTH.filter(x => x.p != null || x.done).slice().reverse();
+  document.getElementById('truthSec').hidden = !rows.length;
+  if (!rows.length) return;
+  document.getElementById('truth').innerHTML = `<div class="tr hd"><span>日期</span><span>上午的预报</span><span></span><span>实际</span></div>` +
+    rows.map(x => `<div class="tr"><span class="num">${wk(x.d)} ${cn(x.d)}</span>
+      <span class="bar2"><i style="width:${x.p != null ? Math.max(2, Math.round(x.p * 100)) : 0}%"></i></span>
+      <span class="pc2 num">${x.p != null ? Math.round(x.p * 100) + '%' : '—'}</span>
+      <span>${x.done ? labHTML(x.label) : '<span class="lab na">等日落</span>'}</span></div>`).join('');
+  const done = rows.filter(x => x.done && x.label && x.p != null);
+  const hit = done.filter(x => (x.p >= 0.35) === (x.label !== 'grey')).length;
+  document.getElementById('truthNote').textContent = done.length
+    ? `已对照 ${done.length} 天：预报 ≥ 35% 当作"会有颜色"，其中 ${hit} 天和摄像头看到的一致。天数还少，攒满一个月后再看准不准更有意义。`
+    : '日落后约半小时出结果。';
+}
+(async () => {
+  const today = dates[TODAY], out = [];
+  for (let k = 13; k >= 0; k--) {
+    const dd = new Date(today + 'T12:00:00Z'); dd.setUTCDate(dd.getUTCDate() - k);
+    const d = dd.toISOString().slice(0, 10);
+    if (d >= LOG_START) out.push(d);
+  }
+  const get = async f => { try { const r = await fetch(LOG + f, { cache: 'no-cache' }); return r.ok ? r.json() : null; } catch (e) { return null; } };
+  TRUTH = await Promise.all(out.map(async d => {
+    const key = 'truth:' + d, kept = JSON.parse(localStorage.getItem(key) || 'null');
+    if (kept) return kept;                                  // 有结果的日子不会再变：存本机，不再下载
+    const [f, o] = await Promise.all([get(`forecasts/${d}.json`), get(`outcomes/${d}.json`)]);
+    const x = { d, p: f && f.days && f.days[d] ? f.days[d].p : null, done: !!o, label: o ? o.label : null, cams: o ? o.cameras : null };
+    if (o || d < out[out.length - 2]) localStorage.setItem(key, JSON.stringify(x));   // 前天以前没结果的也不会再有了
+    return x;
+  }));
+  renderTruth(); renderObs();
+})();
 
 // 天空好不好看全伦敦差不多：用市中心（Waterloo Bridge）往日落方向的光路来算
 (async () => {
