@@ -54,7 +54,13 @@
   button { cursor:pointer; }
   #bottom { left:calc(12px + env(safe-area-inset-left)); right:calc(12px + env(safe-area-inset-right)); bottom:calc(12px + env(safe-area-inset-bottom)); padding:12px 16px; }
   .timeline { display:flex; align-items:center; gap:12px; }
-  #time { flex:1; accent-color:#ffb347; }
+  #time { width:100%; margin:0; accent-color:#ffb347; display:block; }
+  .tbar { flex:1; position:relative; padding-bottom:15px; }
+  /* 日出、日落在时间条上的位置：拖的时候知道哪边是哪边 */
+  .tmark { position:absolute; top:calc(100% - 17px); transform:translateX(-50%); font-size:11px; line-height:1;
+    white-space:nowrap; color:#c9bfb4; pointer-events:none; }
+  .tmark::before { content:""; position:absolute; left:50%; top:-7px; width:2px; height:6px; margin-left:-1px; border-radius:1px; background:currentColor; }
+  .tmark.rise { color:#f3d27a; } .tmark.set { color:#ff9a5c; }
   #clock { font-size:26px; font-variant-numeric: tabular-nums; min-width:76px; font-weight:600; }
   #status { display:flex; flex-wrap:wrap; gap:6px 18px; margin-top:6px; color:#c9bdb0; font-size:13px; }
   /* 落山后：这次晚霞实际怎么样（记在手机里，以后用来校准"晚霞可能性"） */
@@ -193,7 +199,10 @@
   <div class="timeline">
     <button id="play" aria-label="播放">▶</button>
     <div id="clock">--:--</div>
-    <input type="range" id="time" min="0" max="170" step="1" value="60" aria-label="时间">
+    <div class="tbar">
+      <input type="range" id="time" min="0" max="1440" step="1" value="960" aria-label="时间">
+      <span class="tmark rise" id="mRise"></span><span class="tmark set" id="mSet"></span>
+    </div>
   </div>
   <div id="status"></div>
   <div class="clouds">
@@ -2360,7 +2369,7 @@ canvas.addEventListener('wheel', e => {
 }, { passive: false });
 
 // —— 时间 ——
-let t0 = 0, sunsetMs = 0;
+let t0 = 0, sunsetMs = 0, dayEnd = 0;
 function setupDay(lookAtSun) {
   const day = spot.days[dayIdx];
   document.getElementById('date').value = day.d;
@@ -2369,9 +2378,22 @@ function setupDay(lookAtSun) {
   let t = Date.UTC(y, m - 1, d, 14, 0);
   while (sunPos(spot.lat, spot.lon, t)[1] + 0.27 > 0 && t < Date.UTC(y, m - 1, d, 22, 30)) t += 30e3;
   sunsetMs = t;
-  t0 = sunsetMs - 120 * 60e3;
+  // 时间条是全天：伦敦当地 00:00 到 24:00（夏令时那天也按当地钟点算）
+  const off = ms => { const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: 'numeric', hourCycle: 'h23' }).format(ms); return (Number(p) - new Date(ms).getUTCHours() + 24) % 24; };
+  const mid = Date.UTC(y, m - 1, d, 0, 0);
+  t0 = mid - off(mid + 12 * 3600e3) * 3600e3;
+  dayEnd = Date.UTC(y, m - 1, d + 1, 0, 0) - off(Date.UTC(y, m - 1, d + 1, 12)) * 3600e3;
   const slider = document.getElementById('time');
-  slider.max = 180; live = false;   // 时间条到日落后 60 分钟：天差不多黑了，晚霞和蓝调都看得完，就结束
+  slider.max = Math.round((dayEnd - t0) / 60e3) - 1; live = false;
+  // 日出：太阳上沿升过理想地平线
+  let r = t0;
+  while (sunPos(spot.lat, spot.lon, r)[1] + 0.27 < 0 && r < sunsetMs) r += 30e3;
+  const put = (id, ms, txt) => {             // 按滑块的实际可拖范围放（两头各让出半个滑块）
+    const f = (ms - t0) / 60e3 / Number(slider.max), el = document.getElementById(id);
+    el.style.left = `calc(8px + (100% - 16px) * ${f})`; el.textContent = txt;
+  };
+  put('mRise', r, `日出 ${fmtTime(r)}`);
+  put('mSet', sunsetMs, `日落 ${fmtTime(sunsetMs)}`);
   if (lookAtSun) {
     // 默认时刻：太阳贴着天际线落下的点，停在它消失前 10 分钟；
     // 太阳被建筑提前 20 分钟以上挡掉（或整晚看不到）的点，那时还是下午的光，改停在天文日落后 5 分钟看云有没有被染红
@@ -2393,10 +2415,7 @@ function isToday() {
 function syncNow() {
   if (!isToday()) return false;
   const slider = document.getElementById('time'), now = Date.now();
-  const end = sunsetMs + 60 * 60e3;              // 终点固定在日落后 1 小时，不再跟着此刻往后拉
-  if (now > end) { slider.max = Math.round((end - t0) / 60e3); slider.value = slider.max; return false; }   // 天已经黑了：停在终点，不再跟着走
-  if (now < t0) t0 = Math.floor((now - 10 * 60e3) / 60e3) * 60e3;   // 还是下午：时间条往前放宽到此刻
-  slider.max = Math.round((end - t0) / 60e3);
+  if (now < t0 || now >= dayEnd) return false;
   slider.value = Math.round((now - t0) / 60e3);
   return true;
 }
@@ -3047,7 +3066,8 @@ document.getElementById('play').onclick = e => {
   if (Number(s.value) >= Number(s.max)) s.value = 0;
   e.target.textContent = '❚❚';
   timer = setInterval(() => {
-    s.value = Number(s.value) + 1; update(false);
+    const ms = t0 + Number(s.value) * 60e3;            // 日落前后 2 小时一分钟一步，其余时候快进（一步 5 分钟）
+    s.value = Number(s.value) + (Math.abs(ms - sunsetMs) < 120 * 60e3 ? 1 : 5); update(false);
     if (Number(s.value) >= Number(s.max)) { clearInterval(timer); timer = null; e.target.textContent = '▶'; }
   }, 120);
 };
