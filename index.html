@@ -94,7 +94,6 @@
   .conf.obs { margin-top:4px; }
   .lab { display:inline-block; padding:1px 8px; border-radius:999px; font-size:12px; font-weight:600; }
   .lab.burn { background:#e8935a; color:#1a1210; } .lab.meh { background:rgba(232,147,90,.25); color:#f2c19c; }
-  .who { margin-left:5px; font-size:10.5px; color:var(--muted); border:1px solid rgba(255,255,255,.14); border-radius:4px; padding:0 4px; }
   .lab.grey { background:rgba(255,255,255,.1); color:var(--fg-2); } .lab.na { background:none; color:var(--muted); font-weight:400; }
   .truth { display:grid; gap:2px; max-width:720px; }
   .truth .tr { display:grid; grid-template-columns: 92px 1fr 40px 92px 92px; align-items:center; gap:14px; padding:9px 0; border-bottom:1px solid rgba(255,255,255,.07); font-size:13px; }
@@ -512,11 +511,10 @@ const OBS_NAME = { burn: '火烧云', meh: '有一点颜色', grey: '没有晚�
 const labHTML = l => l ? `<span class="lab ${l}">${OBS_NAME[l]}</span>` : '<span class="lab na">摄像头太少</span>';
 // 实际结果以人看到的为准（有人工评价时），没有就用摄像头自动判定
 const obsLab = x => x.human || x.label;
-const byHuman = x => x.human ? `<span class="who" title="人在现场看到的；摄像头自动判定：${x.label ? OBS_NAME[x.label] : '—'}">人看</span>` : '';
 function renderObs() {
   const el = document.getElementById('obs'), r = TRUTH.find(x => x.d === dates[idx]);
   el.hidden = !(r && r.done);
-  if (r && r.done) el.innerHTML = `<b>实际：</b>${labHTML(obsLab(r))} · ${r.human ? `人在现场看到的（摄像头自动判定：${r.label ? OBS_NAME[r.label] : '—'}）` : `TfL 交通摄像头在日落前后看到的${r.cams ? `（${r.cams} 个摄像头）` : ''}`}${r.p != null ? `；当天上午预报 ${Math.round(r.p * 100)}%` : ''}`;
+  if (r && r.done) el.innerHTML = `<b>实际：</b>${labHTML(obsLab(r))}${r.human ? '' : ` · TfL 交通摄像头在日落前后看到的${r.cams ? `（${r.cams} 个摄像头）` : ''}`}${r.p != null ? `；当天上午预报 ${Math.round(r.p * 100)}%` : ''}`;
 }
 function renderTruth() {
   const rows = TRUTH.filter(x => x.p != null || x.done).slice().reverse();
@@ -532,12 +530,12 @@ function renderTruth() {
       <span class="bar2"><i style="width:${x.p != null ? Math.max(2, Math.round(x.p * 100)) : 0}%"></i></span>
       <span class="pc2 num">${x.p != null ? Math.round(x.p * 100) + '%' : '—'}</span>
       <span>${x.p != null ? labHTML(said(x.p)) : '<span class="lab na">—</span>'}</span>
-      <span>${x.done ? labHTML(obsLab(x)) + byHuman(x) + ok : '<span class="lab na">等日落</span>'}</span></div>`;
+      <span>${x.done ? labHTML(obsLab(x)) + ok : '<span class="lab na">等日落</span>'}</span></div>`;
     }).join('');
   const done = rows.filter(x => x.done && obsLab(x) && x.p != null);
   const c1 = done.filter(colorOK).length, c2 = done.filter(burnOK).length, nb = done.filter(x => obsLab(x) === 'burn').length;
   document.getElementById('truthNote').textContent = done.length
-    ? `已对照 ${done.length} 天。有没有颜色：${c1} 天对上；有没有火烧云：${c2} 天对上（其中真的出现火烧云 ${nb} 天）。预报 ≥ 50% 算"说会有火烧云"，≥ 25% 算"说会有颜色"。标"人看"的是人在现场的评价，优先于摄像头自动判定。天数还少，攒满一个月后再看准不准更有意义。`
+    ? `已对照 ${done.length} 天。有没有颜色：${c1} 天对上；有没有火烧云：${c2} 天对上（其中真的出现火烧云 ${nb} 天）。预报 ≥ 50% 算"说会有火烧云"，≥ 25% 算"说会有颜色"。天数还少，攒满一个月后再看准不准更有意义。`
     : '日落后约半小时出结果。';
 }
 (async () => {
