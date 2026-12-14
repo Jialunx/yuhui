@@ -326,6 +326,12 @@
   <div class="days-log" id="truth"></div>
 </section>
 
+<section class="wrap" id="cmpSec" hidden>
+  <h2>建模与观测对比</h2>
+  <p class="sub">市中心几台已对准机位的 TfL 相机。用同一位置、朝向和视场在 3D 模型里按当天预报渲染天空，和实拍逐时刻比较天空区域内暖色（红、橙、粉）像素的占比；天空区域由语义分割从白天帧确定。</p>
+  <div id="cmp" style="display:grid;gap:12px"></div>
+</section>
+
 <section class="wrap">
   <h2>数据来源</h2>
   <div class="src">
@@ -741,7 +747,7 @@ function renderTruth() {
   document.getElementById('truth').innerHTML = rec.length ? rec.map(r => `<div class="card">
     <div style="display:flex;justify-content:space-between;align-items:baseline"><b class="num">${r.d}</b><span class="num">p = ${r.pct != null ? pct(r.pct) : '—'}</span></div>
     <div class="note">${r.label ? `观测：<b style="color:var(--fg)">${name[r.label]}</b> · P90 ${pct(r.p90)} · 有效相机 ${r.n}` : '待观测'}</div>
-    ${r.img ? `<img src="${r.img}" alt="暖色增量最高的 12 台相机" loading="lazy">` : ''}</div>`).join('')
+    ${r.img ? `<img src="${r.img}" alt="暖色增量最高的 12 台相机" loading="lazy" onerror="this.remove()">` : ''}</div>`).join('')
     : '<div class="note">暂无记录。</div>';
 }
 
@@ -759,7 +765,38 @@ async function load() {
   drawMap();
 }
 addEventListener('resize', () => { size(); drawMap(); setSat(); });
-renderSkill(); renderTruth(); renderResearch();
+// 建模 vs 观测：日落前 2 小时到日落后，实拍与模型天空暖色占比两条线
+function cmpChart(rows) {
+  const R = rows.filter(x => x.min >= -130);
+  if (R.length < 2) return '';
+  const W = 400, H = 190, L = 34, Rm = 10, T = 12, B = 30;
+  const x0 = Math.min(...R.map(x => x.min)), x1 = Math.max(...R.map(x => x.min));
+  const ym = Math.max(0.1, ...R.map(x => Math.max(x.real, x.model))) * 1.1;
+  const X = m => L + (m - x0) / (x1 - x0 || 1) * (W - L - Rm), Y = v => T + (1 - v / ym) * (H - T - B);
+  const line = (k, c) => `<polyline fill="none" stroke="${c}" stroke-width="2" points="${R.map(x => `${X(x.min).toFixed(1)},${Y(x[k]).toFixed(1)}`).join(' ')}"/>` +
+    R.map(x => `<circle cx="${X(x.min).toFixed(1)}" cy="${Y(x[k]).toFixed(1)}" r="2.6" fill="${c}"/>`).join('');
+  const ticks = [0, ym / 2, ym].map(v => `<line x1="${L}" x2="${W - Rm}" y1="${Y(v)}" y2="${Y(v)}" stroke="rgba(255,255,255,.08)"/><text x="${L - 4}" y="${Y(v) + 4}" text-anchor="end" font-size="10" fill="#8a847c">${Math.round(v * 100)}%</text>`).join('');
+  const xt = R.filter((x, i) => i % Math.ceil(R.length / 7) === 0 || x.min === 0).map(x => `<text x="${X(x.min)}" y="${H - 12}" text-anchor="middle" font-size="10" fill="${x.min === 0 ? '#e8935a' : '#8a847c'}">${fmt(new Date(x.at).getTime())}</text>`).join('');
+  const ss = x0 <= 0 && x1 >= 0 ? `<line x1="${X(0)}" x2="${X(0)}" y1="${T}" y2="${H - B}" stroke="#e8935a" stroke-dasharray="3 3" opacity=".6"/><text x="${X(0) + 3}" y="${T + 9}" font-size="10" fill="#e8935a">日落</text>` : '';
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:560px;height:auto;display:block">${ticks}${ss}${line('real', '#f2ebe3')}${line('model', '#e8935a')}${xt}</svg>
+    <div class="note"><span style="color:#f2ebe3">● 实拍</span>　<span style="color:#e8935a">● 模型</span>　纵轴：天空区域里暖色像素占比</div>`;
+}
+function renderCmp() {
+  const rec = (VER.recent || []).filter(r => r.cmp && r.cmp.length).slice().reverse();
+  document.getElementById('cmpSec').hidden = !rec.length;
+  document.getElementById('cmp').innerHTML = rec.map(r => {
+    const pk = k => r.cmp.reduce((a, b) => b[k] > a[k] ? b : a);
+    const pr = pk('real'), pm = pk('model');
+    const lag = pr.min - pm.min;
+    const sum = `实拍最红 ${fmt(new Date(pr.at).getTime())}（${Math.round(pr.real * 100)}%），模型最红 ${fmt(new Date(pm.at).getTime())}（${Math.round(pm.model * 100)}%）` +
+      (Math.abs(lag) >= 10 ? `；模型${lag > 0 ? '早' : '晚'}了约 ${Math.abs(lag)} 分钟` : '');
+    return `<div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:baseline"><b class="num">${r.d}</b><span class="note">${(r.cmpCams || []).length} 台相机</span></div>
+      ${cmpChart(r.cmp)}<div class="note">${sum}</div>
+      ${r.cmpImg ? `<img src="${r.cmpImg}" alt="每台相机两行：上实拍，下模型天空" loading="lazy" onerror="this.remove()" style="width:100%;height:auto;margin-top:8px;border-radius:6px"><div class="note">每台相机两行：上为实拍，下为把模型按预报渲染的天空贴进实拍天空区域。</div>` : ''}</div>`;
+  }).join('');
+}
+renderSkill(); renderTruth(); renderResearch(); renderCmp();
 document.getElementById('foot').innerHTML = (CAL.updated ? `检验更新：${new Date(CAL.updated).toLocaleString('en-GB', { timeZone: 'Europe/London' })} · ` : '') + '<a href="privacy.html">隐私与数据出处</a>';
 load();
 </script>
