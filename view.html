@@ -3086,7 +3086,10 @@ document.getElementById('play').onclick = e => {
 
 resize();
 loadSpot();
-window._dbg = { THREE, scene, camera, renderer, fc: () => fc, draw: () => draw(), photo: () => photo, look: (y, p, f) => { yaw = y; pitch = p; if (f) setFov(f); applyView(); } };
+window._dbg = { THREE, scene, camera, renderer, fc: () => fc, draw: () => draw(),
+  // 摄像头对比：同一个页面换时刻（日落后 m 分钟），不用每张重新取预报
+  setT: m => { const sl = document.getElementById('time'); sl.value = Math.round((sunsetMs + m * 60e3 - t0) / 60e3); update(false); draw(); },
+  photo: () => photo, look: (y, p, f) => { yaw = y; pitch = p; if (f) setFov(f); applyView(); } };
 </script>
 <script src="music.js"></script>
 <script>YuhuiMusic.button(document.getElementById('music'))</script>

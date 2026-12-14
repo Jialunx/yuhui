@@ -94,6 +94,7 @@
   .conf.obs { margin-top:4px; }
   .lab { display:inline-block; padding:1px 8px; border-radius:999px; font-size:12px; font-weight:600; }
   .lab.burn { background:#e8935a; color:#1a1210; } .lab.meh { background:rgba(232,147,90,.25); color:#f2c19c; }
+  .who { margin-left:5px; font-size:10.5px; color:var(--muted); border:1px solid rgba(255,255,255,.14); border-radius:4px; padding:0 4px; }
   .lab.grey { background:rgba(255,255,255,.1); color:var(--fg-2); } .lab.na { background:none; color:var(--muted); font-weight:400; }
   .truth { display:grid; gap:2px; max-width:720px; }
   .truth .tr { display:grid; grid-template-columns: 92px 1fr 40px 92px 92px; align-items:center; gap:14px; padding:9px 0; border-bottom:1px solid rgba(255,255,255,.07); font-size:13px; }
@@ -509,10 +510,13 @@ const LOG = 'https://raw.githubusercontent.com/Jialunx/london-sunset-log/main/';
 const LOG_START = '2026-12-11';
 const OBS_NAME = { burn: '火烧云', meh: '有一点颜色', grey: '没有晚霞' };
 const labHTML = l => l ? `<span class="lab ${l}">${OBS_NAME[l]}</span>` : '<span class="lab na">摄像头太少</span>';
+// 实际结果以人看到的为准（有人工评价时），没有就用摄像头自动判定
+const obsLab = x => x.human || x.label;
+const byHuman = x => x.human ? `<span class="who" title="人在现场看到的；摄像头自动判定：${x.label ? OBS_NAME[x.label] : '—'}">人看</span>` : '';
 function renderObs() {
   const el = document.getElementById('obs'), r = TRUTH.find(x => x.d === dates[idx]);
   el.hidden = !(r && r.done);
-  if (r && r.done) el.innerHTML = `<b>实际：</b>${labHTML(r.label)} · TfL 交通摄像头在日落前后看到的${r.cams ? `（${r.cams} 个摄像头）` : ''}${r.p != null ? `；当天上午预报 ${Math.round(r.p * 100)}%` : ''}`;
+  if (r && r.done) el.innerHTML = `<b>实际：</b>${labHTML(obsLab(r))} · ${r.human ? `人在现场看到的（摄像头自动判定：${r.label ? OBS_NAME[r.label] : '—'}）` : `TfL 交通摄像头在日落前后看到的${r.cams ? `（${r.cams} 个摄像头）` : ''}`}${r.p != null ? `；当天上午预报 ${Math.round(r.p * 100)}%` : ''}`;
 }
 function renderTruth() {
   const rows = TRUTH.filter(x => x.p != null || x.done).slice().reverse();
@@ -520,20 +524,20 @@ function renderTruth() {
   if (!rows.length) return;
   // 预报按主页同样的说法分三档：≥50% 很可能火烧云，≥25% 会有一些颜色，其余没什么颜色
   const said = p => p == null ? null : p >= 0.5 ? 'burn' : p >= 0.25 ? 'meh' : 'grey';
-  const colorOK = x => (x.p >= 0.25) === (x.label !== 'grey'), burnOK = x => (x.p >= 0.5) === (x.label === 'burn');
+  const colorOK = x => (x.p >= 0.25) === (obsLab(x) !== 'grey'), burnOK = x => (x.p >= 0.5) === (obsLab(x) === 'burn');
   document.getElementById('truth').innerHTML = `<div class="tr hd"><span>日期</span><span class="bar2" style="background:none"></span><span>上午</span><span>预报说</span><span>实际</span></div>` +
     rows.map(x => {
-      const ok = x.done && x.label && x.p != null ? (colorOK(x) && burnOK(x) ? '<span class="ok">✓</span>' : '<span class="no">✗</span>') : '';
+      const ok = x.done && obsLab(x) && x.p != null ? (colorOK(x) && burnOK(x) ? '<span class="ok">✓</span>' : '<span class="no">✗</span>') : '';
       return `<div class="tr"><span class="num">${wk(x.d)} ${cn(x.d)}</span>
       <span class="bar2"><i style="width:${x.p != null ? Math.max(2, Math.round(x.p * 100)) : 0}%"></i></span>
       <span class="pc2 num">${x.p != null ? Math.round(x.p * 100) + '%' : '—'}</span>
       <span>${x.p != null ? labHTML(said(x.p)) : '<span class="lab na">—</span>'}</span>
-      <span>${x.done ? labHTML(x.label) + ok : '<span class="lab na">等日落</span>'}</span></div>`;
+      <span>${x.done ? labHTML(obsLab(x)) + byHuman(x) + ok : '<span class="lab na">等日落</span>'}</span></div>`;
     }).join('');
-  const done = rows.filter(x => x.done && x.label && x.p != null);
-  const c1 = done.filter(colorOK).length, c2 = done.filter(burnOK).length, nb = done.filter(x => x.label === 'burn').length;
+  const done = rows.filter(x => x.done && obsLab(x) && x.p != null);
+  const c1 = done.filter(colorOK).length, c2 = done.filter(burnOK).length, nb = done.filter(x => obsLab(x) === 'burn').length;
   document.getElementById('truthNote').textContent = done.length
-    ? `已对照 ${done.length} 天。有没有颜色：${c1} 天对上；有没有火烧云：${c2} 天对上（其中真的出现火烧云 ${nb} 天）。预报 ≥ 50% 算"说会有火烧云"，≥ 25% 算"说会有颜色"。天数还少，攒满一个月后再看准不准更有意义。`
+    ? `已对照 ${done.length} 天。有没有颜色：${c1} 天对上；有没有火烧云：${c2} 天对上（其中真的出现火烧云 ${nb} 天）。预报 ≥ 50% 算"说会有火烧云"，≥ 25% 算"说会有颜色"。标"人看"的是人在现场的评价，优先于摄像头自动判定。天数还少，攒满一个月后再看准不准更有意义。`
     : '日落后约半小时出结果。';
 }
 (async () => {
@@ -545,10 +549,11 @@ function renderTruth() {
   }
   const get = async f => { try { const r = await fetch(LOG + f, { cache: 'no-cache' }); return r.ok ? r.json() : null; } catch (e) { return null; } };
   TRUTH = await Promise.all(out.map(async d => {
-    const key = 'truth:' + d, kept = JSON.parse(localStorage.getItem(key) || 'null');
-    if (kept) return kept;                                  // 有结果的日子不会再变：存本机，不再下载
+    // 有结果的日子基本不会再变：存本机不再下载。人工评价可能晚一两天才补上，所以三天内的没有人工评价时还会再取
+    const key = 'truth2:' + d, kept = JSON.parse(localStorage.getItem(key) || 'null');
+    if (kept && (kept.human || d < out[out.length - 3])) return kept;
     const [f, o] = await Promise.all([get(`forecasts/${d}.json`), get(`outcomes/${d}.json`)]);
-    const x = { d, p: f && f.days && f.days[d] ? f.days[d].p : null, done: !!o, label: o ? o.label : null, cams: o ? o.cameras : null };
+    const x = { d, p: f && f.days && f.days[d] ? f.days[d].p : null, done: !!o, label: o ? o.label : null, human: o && o.human || null, cams: o ? o.cameras : null };
     if (o || d < out[out.length - 2]) localStorage.setItem(key, JSON.stringify(x));   // 前天以前没结果的也不会再有了
     return x;
   }));
