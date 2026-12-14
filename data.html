@@ -781,8 +781,10 @@ function cmpChart(rows) {
   return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:560px;height:auto;display:block">${ticks}${ss}${line('real', '#f2ebe3')}${line('model', '#e8935a')}${xt}</svg>
     <div class="note"><span style="color:#f2ebe3">● 实拍</span>　<span style="color:#e8935a">● 模型</span>　纵轴：天空区域里暖色像素占比</div>`;
 }
+// 先不显示（2026-12-14）：这几台的机位角度没对准，对比不可信；换成市中心最红的几台以后再打开
+const SHOW_CMP = false;
 function renderCmp() {
-  const rec = (VER.recent || []).filter(r => r.cmp && r.cmp.length).slice().reverse();
+  const rec = SHOW_CMP ? (VER.recent || []).filter(r => r.cmp && r.cmp.length).slice().reverse() : [];
   document.getElementById('cmpSec').hidden = !rec.length;
   document.getElementById('cmp').innerHTML = rec.map(r => {
     const pk = k => r.cmp.reduce((a, b) => b[k] > a[k] ? b : a);
