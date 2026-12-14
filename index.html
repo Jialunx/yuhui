@@ -105,6 +105,14 @@
   @media (max-width:560px) { .truth .tr { grid-template-columns: 84px 34px 1fr 1fr; gap:8px; } .truth .bar2 { display:none; } }
   .truth .ok { color:#9fd39a; margin-left:4px; font-size:12px; } .truth .no { color:#e88a7a; margin-left:4px; font-size:12px; }
   .truth .tr > span:first-child { white-space:nowrap; }
+  .srrow { display:grid; grid-template-columns: repeat(7, 1fr); gap:10px; }
+  .srday .swatch { height:120px; }
+  .srday .swatch .sun { bottom:14%; }
+  .srday .swatch .pc { font-size:24px; }
+  .srday .dn { margin-top:10px; font-size:14px; } .srday .dd, .srday .sh2 { font-size:12px; color:var(--muted); } .srday .sh2 { color:var(--fg-2); }
+  .srday .na { height:120px; display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:12px; border:1px dashed rgba(255,255,255,.12); border-radius:4px; }
+  .srTruthH { font-size:15px; font-weight:600; margin:34px 0 10px; }
+  @media (max-width:560px) { .srrow { display:flex; overflow-x:auto; scroll-snap-type:x mandatory; margin-right:-20px; padding-right:20px; } .srday { flex:0 0 96px; scroll-snap-align:start; } }
   .meta { text-align:right; font-size:13px; color:var(--fg-2); }
   .meta dl { display:grid; grid-template-columns: auto auto; gap:6px 22px; margin:0 0 22px; justify-content:end; }
   .meta dt { color:var(--muted); }
@@ -240,6 +248,21 @@
         <p>每一块的颜色按当天日落时的云量预报调出来：越红，越可能烧起来。百分比是晚霞可能性；“可见度”是日落值不值得看（0–100，越高越好）。点一块切换到那天。</p>
       </div>
       <div class="week" id="weekRow"></div>
+    </div>
+  </section>
+
+  <section id="sunrise">
+    <div class="wrap">
+      <div class="sh">
+        <div><div class="eyebrow">Sunrise</div><h2>朝霞 · 日出</h2></div>
+        <p>同一套算法，光路换成朝日出方向（东南），看日出前 20 分钟到日出后 10 分钟。百分比是朝霞可能性。准不准从 2026-12-15 开始记：预报前一晚 21:00 存进公开仓库，日出前后看摄像头，天亮后约两小时出结果。</p>
+      </div>
+      <div class="srrow" id="srRow"></div>
+      <div id="srTruthWrap" hidden>
+        <div class="srTruthH">朝霞预报准不准</div>
+        <div class="truth" id="srTruth"></div>
+        <p class="truthNote" id="srTruthNote"></p>
+      </div>
     </div>
   </section>
 
@@ -556,6 +579,78 @@ function renderTruth() {
     return x;
   }));
   renderTruth(); renderObs();
+})();
+
+// —— 朝霞（日出）：预报 + 准不准 ——
+const SR_START = '2026-12-15';
+const SR_NAME = { burn: '火烧云', meh: '有一点颜色', grey: '没有朝霞' };
+const srLab = l => l ? `<span class="lab ${l}">${SR_NAME[l]}</span>` : '<span class="lab na">摄像头太少</span>';
+let SRW = null;
+function renderSunrise() {
+  const ref = D.spots.find(s => s.id === 'waterloo-bridge') || D.spots[0];
+  // 今天的日出过了，就从明天开始
+  const start = Date.now() > SS.sunriseMs(ref.lat, ref.lon, dates[TODAY]) + 10 * 60e3 ? TODAY + 1 : TODAY;
+  const ds = dates.slice(start, start + 7);
+  const by = Object.fromEntries((SRW || []).map(x => [x.d, x]));
+  document.getElementById('srRow').innerHTML = ds.map((d, i) => {
+    const x = by[d], t = londonTime(SS.sunriseMs(ref.lat, ref.lon, d));
+    const name = d === dates[TODAY] ? '今早' : d === dates[TODAY + 1] ? '明早' : wk(d);
+    if (!x || !x.ok) return `<div class="srday"><div class="na">${SRW ? '暂无预报' : '…'}</div><div class="dn">${name}</div><div class="dd num">${cn(d)} · ${t}</div></div>`;
+    const head = x.score >= 0.5 ? '很可能朝霞' : x.score >= 0.25 ? '会有一些颜色' : '没什么颜色';
+    return `<div class="srday"><div class="swatch" style="background:${skyCSS(x.score, true)}"><span class="sun"></span><span class="pc num">${Math.round(x.score * 100)}%</span></div>
+      <div class="dn">${name}</div><div class="dd num">${cn(d)} · ${t}</div><div class="sh2">${head}</div></div>`;
+  }).join('');
+}
+renderSunrise();
+(async () => {
+  const ref = D.spots.find(s => s.id === 'waterloo-bridge') || D.spots[0];
+  const az = sunPos(ref.lat, ref.lon, SS.sunriseMs(ref.lat, ref.lon, dates[TODAY]))[0];
+  const fc = await SS.fetchClouds(ref.lat, ref.lon, az);
+  SRW = fc ? SS.weekSunrise(fc, ref.lat, ref.lon, dates.slice(TODAY, TODAY + 8)) : [];
+  renderSunrise();
+})();
+(async () => {
+  // 某天日出的预报 = 前一晚 21:00 发的那份（sunrise/forecasts/前一天.json）
+  const today = dates[TODAY], out = [];
+  for (let k = 13; k >= 0; k--) {
+    const dd = new Date(today + 'T12:00:00Z'); dd.setUTCDate(dd.getUTCDate() - k);
+    const d = dd.toISOString().slice(0, 10);
+    if (d >= SR_START) out.push(d);
+  }
+  const prev = d => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() - 1); return x.toISOString().slice(0, 10); };
+  const get = async f => { try { const r = await fetch(LOG + f, { cache: 'no-cache' }); return r.ok ? r.json() : null; } catch (e) { return null; } };
+  const rows = await Promise.all(out.map(async d => {
+    const key = 'srtruth1:' + d, kept = JSON.parse(localStorage.getItem(key) || 'null');
+    if (kept && (kept.human || d < out[out.length - 3])) return kept;
+    const [f, o] = await Promise.all([get(`sunrise/forecasts/${prev(d)}.json`), get(`sunrise/outcomes/${d}.json`)]);
+    const x = { d, p: f && f.days && f.days[d] ? f.days[d].p : null, done: !!o, label: o ? o.label : null, human: o && o.human || null };
+    if (o || d < out[out.length - 2]) localStorage.setItem(key, JSON.stringify(x));
+    return x;
+  }));
+  const shown = rows.filter(x => x.p != null || x.done).reverse();
+  const wrap = document.getElementById('srTruthWrap');
+  wrap.hidden = false;
+  if (!shown.length) {
+    document.getElementById('srTruth').innerHTML = '';
+    document.getElementById('srTruthNote').textContent = '2026-12-14 晚上开始记录第一份朝霞预报，第一天的结果在 12-15 上午约 10 点出来。';
+    return;
+  }
+  const said = p => p == null ? null : p >= 0.5 ? 'burn' : p >= 0.25 ? 'meh' : 'grey';
+  const colorOK = x => (x.p >= 0.25) === (obsLab(x) !== 'grey'), burnOK = x => (x.p >= 0.5) === (obsLab(x) === 'burn');
+  document.getElementById('srTruth').innerHTML = `<div class="tr hd"><span>日期</span><span class="bar2" style="background:none"></span><span>前晚</span><span>预报说</span><span>实际</span></div>` +
+    shown.map(x => {
+      const ok = x.done && obsLab(x) && x.p != null ? (colorOK(x) && burnOK(x) ? '<span class="ok">✓</span>' : '<span class="no">✗</span>') : '';
+      return `<div class="tr"><span class="num">${wk(x.d)} ${cn(x.d)}</span>
+      <span class="bar2"><i style="width:${x.p != null ? Math.max(2, Math.round(x.p * 100)) : 0}%"></i></span>
+      <span class="pc2 num">${x.p != null ? Math.round(x.p * 100) + '%' : '—'}</span>
+      <span>${x.p != null ? srLab(said(x.p)) : '<span class="lab na">—</span>'}</span>
+      <span>${x.done ? srLab(obsLab(x)) + ok : '<span class="lab na">等日出</span>'}</span></div>`;
+    }).join('');
+  const done = shown.filter(x => x.done && obsLab(x) && x.p != null);
+  const c1 = done.filter(colorOK).length, c2 = done.filter(burnOK).length;
+  document.getElementById('srTruthNote').textContent = done.length
+    ? `已对照 ${done.length} 个早晨。有没有颜色：${c1} 次对上；有没有火烧云：${c2} 次对上。判定规则暂时和晚霞一样，还没针对日出单独校准。`
+    : '日出后约两小时出结果。';
 })();
 
 // 天空好不好看全伦敦差不多：用市中心（Waterloo Bridge）往日落方向的光路来算

@@ -221,6 +221,29 @@ const SS = (() => {
     });
   }
 
+  // 日出（朝霞）：天文日出时刻（太阳上沿升到理想地平线），UTC 毫秒；方位角
+  function sunriseMs(lat, lon, isoDate) {
+    const [y, m, d] = isoDate.split('-').map(Number);
+    let t = Date.UTC(y, m - 1, d, 2, 0);
+    while (sunPos(lat, lon, t)[1] + 0.27 <= 0 && t < Date.UTC(y, m - 1, d, 11, 0)) t += 30e3;
+    return t;
+  }
+  // 朝霞：光路朝日出方向，取日出前 20 分钟到日出后 10 分钟里最好的一刻（朝霞常在日出前最红）。和 verify/fc.py 的 SUNRISE_OFFS 一致
+  function weekSunrise(fc, lat, lon, isoDates) {
+    return isoDates.map(d => {
+      const t0 = sunriseMs(lat, lon, d);
+      if (!covers(fc, t0 - 20 * 60e3) || !covers(fc, t0 + 10 * 60e3)) return { d, sunrise: t0, ok: false };
+      let best = null;
+      for (const off of [-20, -10, 0, 10]) {
+        const r = prob(fc, t0 + off * 60e3);
+        if (r && (!best || r.score > best.score)) best = r;
+      }
+      if (!best) return { d, sunrise: t0, ok: false };
+      const c = at(fc, t0);
+      return { d, sunrise: t0, ok: true, ...best, rain: c ? c.P : 0 };
+    });
+  }
+
   // 一句话讲清楚"多数模拟怎么看"：从多数那一方说起，例如"5 个模型里有 4 个、51 次模拟全部认为不会有晚霞"
   function voteText(r) {
     if (!r || !r.models || !r.models.length) return '';
@@ -232,5 +255,5 @@ const SS = (() => {
     return `${a}${b ? '、' + b : ''}认为${yes ? '会' : '不会'}有晚霞`;
   }
 
-  return { YES, voteText, UP_KM, MODELS, MODEL_NAME, destPoint, fetchClouds, at, prob, vis, calibrate, covers, score, sunsetMs, week, ss, r2 };
+  return { YES, voteText, UP_KM, MODELS, MODEL_NAME, destPoint, fetchClouds, at, prob, vis, calibrate, covers, score, sunsetMs, week, sunriseMs, weekSunrise, ss, r2 };
 })();
