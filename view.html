@@ -304,24 +304,38 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(60000, 64, 32), new THREE.Sh
       for (int i = 0; i < ${NPT - 1}; i++) if (km < ups[i+1]) return mix(cov[i], cov[i+1], (km-ups[i])/(ups[i+1]-ups[i]));
       return cov[${NPT - 1}];
     }
-    // 一层云：返回 (密度, 到云的水平距离)
-    vec2 layer(vec3 d, float H, float cov[${NPT}], float scale, vec2 stretch){
-      float h = H - eyeH; if (h <= 0.) return vec2(0.);
+    // 一层云：返回 (密度, 到云的距离, 沿太阳方向的公里数, 这里的云量 0–1)
+    vec4 layer(vec3 d, float H, float cov[${NPT}], float scale, vec2 stretch){
+      float h = H - eyeH; if (h <= 0.) return vec4(0.);
       float c2 = 1. - d.y*d.y, a = c2 / (2.*R);
       float t = (-d.y + sqrt(d.y*d.y + 4.*a*h)) / (2.*a + 1e-12);   // 考虑地球曲率，云层一直延伸到地平线
-      if (d.y < -0.05 || t > 600000.) return vec2(0.);
+      if (d.y < -0.05 || t > 600000.) return vec4(0.);
       vec2 p = d.xz * t;
       vec2 sh = normalize(sunDir.xz + 1e-6);
       float km = dot(p, sh) / 1000.;
       float cv = coverAt(cov, km) / 100.;
-      if (cv < 0.01) return vec2(0., t);
+      if (cv < 0.01) return vec4(0., t, km, 0.);
       vec2 q = vec2(dot(p, sh), dot(p, vec2(-sh.y, sh.x))) / scale * stretch + seed;
       float n = fbm(q);
-      float thr = 1. - cv;
-      float dens = smoothstep(thr*0.9 + 0.02, thr*0.9 + 0.22, n * (0.55 + 0.6*cv));
+      // 让画面里被云盖住的比例 ≈ 预报的云量：fbm 大致是均值 0.5、标准差 ~0.1 的分布，按分位数取阈值。
+      // （以前的阈值让 40% 的低云几乎画不出来，天空总比实际干净、后面的高云全露出来被照红）
+      float qt = 0.5 + 0.32 * (0.5 - cv);
+      float dens = smoothstep(qt - 0.03, qt + 0.07, n) * smoothstep(0.0, 0.08, cv);
       dens *= 1. - smoothstep(150000., 600000., t);          // 远处融进雾霭
-      return vec2(dens, t);
+      return vec4(dens, t, km, cv);
     }
+    // 逐点算：照到这块云的阳光，一路从太阳方向过来要穿过哪些云。
+    // 太阳刚落时，射到高度 H 的光线大约在往西 sqrt(2RH) 公里内贴着地面走（低云 ~120 km、中云 ~230 km、高云 ~320 km），
+    // 这段路上比它低（和同层）的云越多，光越少。以前整层云用同一个数，靠近头顶和贴着地平线的云被照得一样亮。
+    float pathTrans(float km, float H, float wL, float wM){
+      float D = sqrt(2. * R * H) / 1000.;
+      float sL = 0., sM = 0.;
+      for (int i = 0; i < 4; i++){ float k = km + D * (float(i) + .5) / 4.; sL += coverAt(covL, k); sM += coverAt(covM, k); }
+      sL /= 400.; sM /= 400.;
+      return max(0.04, (1. - wL * sL) * (1. - wM * sM));
+    }
+    // 厚云（这一片云量大）底部只被斜着照到一点，大部分是灰的
+    float thick(float cv){ return 1. - 0.55 * smoothstep(0.55, 0.95, cv); }
     vec3 cloudColor(float L, float c, float bright, float H){
       // 太阳光照到云的颜色：高 → 白，低 → 金，落山后 → 红、粉
       float e = sunEl;
@@ -332,7 +346,7 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(60000, 64, 32), new THREE.Sh
       // 前向散射：靠近太阳的云最亮，背对太阳的一侧只是灰白。太阳越低，整层云越容易被染色、越亮
       float fwd = 0.42 + 0.28 * pow(c, 3.) + 0.55 * pow(c, 14.);
       float lowSun = 1. - smoothstep(1., 8., e);
-      vec3 litC = sunC * mix(fwd, 0.75 + 0.9 * pow(c, 6.), lowSun) * bright;
+      vec3 litC = sunC * mix(fwd, 0.5 + 1.1 * pow(c, 6.), lowSun) * bright;   // 太阳低时靠近太阳那边更亮，背对太阳的一侧别整片染色
       return mix(shade, litC, L);
     }
     void main(){
@@ -365,12 +379,12 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(60000, 64, 32), new THREE.Sh
       col = mix(col, haze, below);
       // 从远到近叠三层云：高云（卷云，8 km）、中云（高积云，4 km）、低云（层积云，1.2 km）
       float dd = 1.;
-      vec2 hi = layer(d, 8000., covH, 9000., vec2(0.35, 2.2));
-      col = mix(col, cloudColor(lit.z, c, 1.05, 8000.), hi.x * .8);
-      vec2 mi = layer(d, 4000., covM, 3500., vec2(1., 1.));
-      col = mix(col, cloudColor(lit.y, c, .95, 4000.), mi.x * .92);
-      vec2 lo = layer(d, 1200., covL, 1600., vec2(1., 1.));
-      col = mix(col, cloudColor(lit.x, c, .8, 1200.) * dd, lo.x * .97);
+      vec4 hi = layer(d, 8000., covH, 9000., vec2(0.35, 2.2));
+      col = mix(col, cloudColor(lit.z * pathTrans(hi.z, 8000., .85, .45), c, 1.05, 8000.), hi.x * .8);
+      vec4 mi = layer(d, 4000., covM, 3500., vec2(1., 1.));
+      col = mix(col, cloudColor(lit.y * pathTrans(mi.z, 4000., .85, .45) * thick(mi.w), c, .95, 4000.), mi.x * .92);
+      vec4 lo = layer(d, 1200., covL, 1600., vec2(1., 1.));
+      col = mix(col, cloudColor(lit.x * pathTrans(lo.z, 1200., .85, 0.) * thick(lo.w), c, .8, 1200.) * dd, lo.x * .97);
       // 高光肩部压缩：0.72 以下不动，以上慢慢逼近 1，避免整片天空冲成白色
       vec3 over = max(col - 0.72, 0.);
       col = min(col, 0.72) + 0.28 * (1. - exp(-over / 0.28));
@@ -2525,10 +2539,8 @@ function applyClouds(ms, az, el) {
   skyUniforms.covL.value = L; skyUniforms.covM.value = M; skyUniforms.covH.value = H;
 
   // 云能不能被照到 = 几何上还看得到太阳 × 往太阳方向 100–400 公里的低云/中云不挡光
-  const avg = (a, i0) => a.slice(i0).reduce((s, v) => s + v, 0) / (a.length - i0) / 100;
-  const trans = Math.max(0.06, (1 - 0.85 * avg(L, 3)) * (1 - 0.45 * avg(M, 3)));
   const geo = H => ss(-deg(Math.sqrt(2 * H / R)) - 0.6, -deg(Math.sqrt(2 * H / R)) + 0.4, el);
-  const lit = [geo(1200) * trans, geo(4000) * trans, geo(8000) * Math.max(trans, 0.25)];
+  const lit = [geo(1200), geo(4000), geo(8000)];    // 只管几何上看不看得到太阳；路上被云挡多少，着色器里逐点算（pathTrans）
   skyUniforms.lit.value.set(...lit);
 
   // 地面被照到多少：太阳低时，光线穿过往西 20–150 公里的云
