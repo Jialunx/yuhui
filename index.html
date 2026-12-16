@@ -112,6 +112,11 @@
   .srday .dn { margin-top:10px; font-size:14px; } .srday .dd, .srday .sh2 { font-size:12px; color:var(--muted); } .srday .sh2 { color:var(--fg-2); }
   .srday .na { height:120px; display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:12px; border:1px dashed rgba(255,255,255,.12); border-radius:4px; }
   .srTruthH { font-size:15px; font-weight:600; margin:34px 0 10px; }
+  .srTruthH span { font-weight:400; color:var(--muted); font-size:12px; margin-left:10px; }
+  .tblock + .tblock { margin-top:30px; }
+  .truth .tr[data-img] { cursor:pointer; } .truth .tr.on { background:rgba(255,255,255,.04); }
+  .camfig { margin:16px 0 0; max-width:720px; } .camfig img { width:100%; border-radius:4px; display:block; }
+  .camfig figcaption { color:var(--muted); font-size:12px; margin-top:6px; }
   @media (max-width:560px) { .srrow { display:flex; overflow-x:auto; scroll-snap-type:x mandatory; margin-right:-20px; padding-right:20px; } .srday { flex:0 0 96px; scroll-snap-align:start; } }
   .meta { text-align:right; font-size:13px; color:var(--fg-2); }
   .meta dl { display:grid; grid-template-columns: auto auto; gap:6px 22px; margin:0 0 22px; justify-content:end; }
@@ -255,14 +260,9 @@
     <div class="wrap">
       <div class="sh">
         <div><div class="eyebrow">Sunrise</div><h2>朝霞 · 日出</h2></div>
-        <p>同一套算法，光路换成朝日出方向（东南），看日出前 20 分钟到日出后 10 分钟。百分比是朝霞可能性。准不准从 2026-12-15 开始记：预报前一晚 21:00 存进公开仓库，日出前后看摄像头，天亮后约两小时出结果。</p>
+        <p>同一套算法，光路换成朝日出方向（东南），看日出前 20 分钟到日出后 10 分钟。百分比是朝霞可能性。准不准见下面"预报准不准"。</p>
       </div>
       <div class="srrow" id="srRow"></div>
-      <div id="srTruthWrap" hidden>
-        <div class="srTruthH">朝霞预报准不准</div>
-        <div class="truth" id="srTruth"></div>
-        <p class="truthNote" id="srTruthNote"></p>
-      </div>
     </div>
   </section>
 
@@ -270,10 +270,20 @@
     <div class="wrap">
       <div class="sh">
         <div><div class="eyebrow">Forecast vs reality</div><h2>预报准不准</h2></div>
-        <p>每天日落前后，程序自动看伦敦约 100 个 TfL 交通摄像头里的天空，判断实际有没有晚霞，和当天上午发出的预报放在一起。预报和结果都自动存进公开仓库，事后改不了。</p>
+        <p>每天日落、日出前后，程序自动看伦敦约 100 个 TfL 交通摄像头里的天空，判断实际有没有颜色，和事先发出的预报放在一起。预报和结果都自动存进公开仓库，事后改不了。晚霞和朝霞分开算。</p>
       </div>
-      <div class="truth" id="truth"></div>
-      <p class="truthNote" id="truthNote"></p>
+      <div class="tblock">
+        <div class="srTruthH">晚霞 · 日落<span>当天上午 9:00 的预报</span></div>
+        <div class="truth" id="truth"></div>
+        <p class="truthNote" id="truthNote"></p>
+        <figure class="camfig" id="camFig" hidden><img alt="交通摄像头画面" onerror="this.parentNode.hidden=true"><figcaption></figcaption></figure>
+      </div>
+      <div class="tblock">
+        <div class="srTruthH">朝霞 · 日出<span>前一晚 21:00 的预报</span></div>
+        <div class="truth" id="srTruth"></div>
+        <p class="truthNote" id="srTruthNote"></p>
+        <figure class="camfig" id="srCamFig" hidden><img alt="交通摄像头画面" onerror="this.parentNode.hidden=true"><figcaption></figcaption></figure>
+      </div>
     </div>
   </section>
 
@@ -534,6 +544,21 @@ const OBS_NAME = { burn: '火烧云', meh: '有一点颜色', grey: '没有晚�
 const labHTML = l => l ? `<span class="lab ${l}">${OBS_NAME[l]}</span>` : '<span class="lab na">摄像头太少</span>';
 // 实际结果以人看到的为准（有人工评价时），没有就用摄像头自动判定
 const obsLab = x => x.human || x.label;
+// 对照表配摄像头拼图（那天最红的 12 个摄像头）。图只在 App 里（公开网页不带 verify/），载不到就不显示、行也不能点
+function camRows(tableId, figId, src, what) {
+  const fig = document.getElementById(figId), img = fig.querySelector('img'), cap = fig.querySelector('figcaption');
+  const rows = [...document.querySelectorAll(`#${tableId} .tr[data-d]`)];
+  const show = r => {
+    rows.forEach(x => x.classList.toggle('on', x === r));
+    img.src = src(r.dataset.d); cap.textContent = `${cn(r.dataset.d)} · ${what}最红的 12 个交通摄像头（点上面的日期换一天）`; fig.hidden = false;
+  };
+  let first = true;
+  rows.forEach(r => {                                    // 表是新到旧排的：第一张载到的图就是最近一天
+    const t = new Image();
+    t.onload = () => { r.dataset.img = 1; r.onclick = () => show(r); if (first) { first = false; show(r); } };
+    t.src = src(r.dataset.d);
+  });
+}
 function renderObs() {
   const el = document.getElementById('obs'), r = TRUTH.find(x => x.d === dates[idx]);
   el.hidden = !(r && r.done);
@@ -549,7 +574,7 @@ function renderTruth() {
   document.getElementById('truth').innerHTML = `<div class="tr hd"><span>日期</span><span class="bar2" style="background:none"></span><span>上午</span><span>预报说</span><span>实际</span></div>` +
     rows.map(x => {
       const ok = x.done && obsLab(x) && x.p != null ? (colorOK(x) && burnOK(x) ? '<span class="ok">✓</span>' : '<span class="no">✗</span>') : '';
-      return `<div class="tr"><span class="num">${wk(x.d)} ${cn(x.d)}</span>
+      return `<div class="tr"${x.done ? ` data-d="${x.d}"` : ''}><span class="num">${wk(x.d)} ${cn(x.d)}</span>
       <span class="bar2"><i style="width:${x.p != null ? Math.max(2, Math.round(x.p * 100)) : 0}%"></i></span>
       <span class="pc2 num">${x.p != null ? Math.round(x.p * 100) + '%' : '—'}</span>
       <span>${x.p != null ? labHTML(said(x.p)) : '<span class="lab na">—</span>'}</span>
@@ -560,6 +585,7 @@ function renderTruth() {
   document.getElementById('truthNote').textContent = done.length
     ? `已对照 ${done.length} 天。有没有颜色：${c1} 天对上；有没有火烧云：${c2} 天对上（其中真的出现火烧云 ${nb} 天）。预报 ≥ 50% 算"说会有火烧云"，≥ 25% 算"说会有颜色"。天数还少，攒满一个月后再看准不准更有意义。`
     : '日落后约半小时出结果。';
+  camRows('truth', 'camFig', d => `verify/${d}.jpg`, '日落前后');
 }
 (async () => {
   const today = dates[TODAY], out = [];
@@ -628,11 +654,9 @@ renderSunrise();
     return x;
   }));
   const shown = rows.filter(x => x.p != null || x.done).reverse();
-  const wrap = document.getElementById('srTruthWrap');
-  wrap.hidden = false;
   if (!shown.length) {
     document.getElementById('srTruth').innerHTML = '';
-    document.getElementById('srTruthNote').textContent = '2026-12-14 晚上开始记录第一份朝霞预报，第一天的结果在 12-15 上午约 10 点出来。';
+    document.getElementById('srTruthNote').textContent = '从 2026-12-15 早上开始记录，冬天日出后约两小时（上午 10 点左右）出结果。';
     return;
   }
   const said = p => p == null ? null : p >= 0.5 ? 'burn' : p >= 0.25 ? 'meh' : 'grey';
@@ -640,7 +664,7 @@ renderSunrise();
   document.getElementById('srTruth').innerHTML = `<div class="tr hd"><span>日期</span><span class="bar2" style="background:none"></span><span>前晚</span><span>预报说</span><span>实际</span></div>` +
     shown.map(x => {
       const ok = x.done && obsLab(x) && x.p != null ? (colorOK(x) && burnOK(x) ? '<span class="ok">✓</span>' : '<span class="no">✗</span>') : '';
-      return `<div class="tr"><span class="num">${wk(x.d)} ${cn(x.d)}</span>
+      return `<div class="tr"${x.done ? ` data-d="${x.d}"` : ''}><span class="num">${wk(x.d)} ${cn(x.d)}</span>
       <span class="bar2"><i style="width:${x.p != null ? Math.max(2, Math.round(x.p * 100)) : 0}%"></i></span>
       <span class="pc2 num">${x.p != null ? Math.round(x.p * 100) + '%' : '—'}</span>
       <span>${x.p != null ? srLab(said(x.p)) : '<span class="lab na">—</span>'}</span>
@@ -651,6 +675,7 @@ renderSunrise();
   document.getElementById('srTruthNote').textContent = done.length
     ? `已对照 ${done.length} 个早晨。有没有颜色：${c1} 次对上；有没有火烧云：${c2} 次对上。判定规则暂时和晚霞一样，还没针对日出单独校准。`
     : '日出后约两小时出结果。';
+  camRows('srTruth', 'srCamFig', d => `verify/sunrise-${d}.jpg`, '日出前后');
 })();
 
 // 天空好不好看全伦敦差不多：用市中心（Waterloo Bridge）往日落方向的光路来算

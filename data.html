@@ -110,6 +110,7 @@
   .pill.hi { color:var(--green); } .pill.lo { color:var(--red); }
   .skill td.good { color:var(--green); } .skill td.bad { color:var(--red); }
   .days-log { display:grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap:14px; }
+  .tsub { font-size:16px; font-weight:600; margin:28px 0 12px; } .tsub span { font-weight:400; font-size:12px; color:var(--muted); margin-left:10px; }
   .days-log .card img { width:100%; border-radius:8px; margin-top:8px; display:block; }
   .diagram { padding:0; overflow:hidden; } .diagram svg { display:block; width:100%; height:auto; }
   .conds { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-top:14px; }
@@ -323,7 +324,11 @@
 <section class="wrap">
   <h2>地面观测检验</h2>
   <p class="sub" id="truthSub"></p>
+  <h3 class="tsub">晚霞 · 日落<span>当天上午 9:00 的预报；日落前 10 min 至后 50 min 采样</span></h3>
   <div class="days-log" id="truth"></div>
+  <h3 class="tsub">朝霞 · 日出<span>前一晚 21:00 的预报；日出前 30 min 至后 20 min 采样</span></h3>
+  <p class="note" id="srTruthSub"></p>
+  <div class="days-log" id="srTruth"></div>
 </section>
 
 <section class="wrap" id="cmpSec" hidden>
@@ -749,6 +754,15 @@ function renderTruth() {
     <div class="note">${r.label ? `观测：<b style="color:var(--fg)">${name[r.label]}</b> · P90 ${pct(r.p90)} · 有效相机 ${r.n}` : '待观测'}</div>
     ${r.img ? `<img src="${r.img}" alt="暖色增量最高的 12 台相机" loading="lazy" onerror="this.remove()">` : ''}</div>`).join('')
     : '<div class="note">暂无记录。</div>';
+  // 日出：天亮前认不出天空在哪，只拍日落时认出过天空的相机；日出后约 100 min 天亮了拍参照，再回头量各轮。定级规则与日落相同，尚未单独校准
+  const sr = (VER.sunrise || []).slice().reverse();
+  const nsr = sr.filter(r => r.label).length;
+  document.getElementById('srTruthSub').innerHTML = `相机取最近一次日落时识别出天空的那批（约 85 台）。日出时天色暗，天空区域和基线用日出后约 100 min 的晴空帧确定，再回头计算各轮。定级规则同日落（v2：暖色增量最高的 10% 相机均值），尚未针对日出校准。已检验 <b>${nsr}</b> d。`;
+  document.getElementById('srTruth').innerHTML = sr.length ? sr.map(r => `<div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:baseline"><b class="num">${r.d}</b><span class="num">p = ${r.pct != null ? pct(r.pct) : '—'}</span></div>
+    <div class="note">${r.label ? `观测：<b style="color:var(--fg)">${name[r.label]}</b>${r.top != null ? ` · 前 10% ${pct(r.top)}` : ''}${r.n != null ? ` · 有效相机 ${r.n}` : ''}` : '待观测'}</div>
+    ${r.img ? `<img src="${r.img}" alt="暖色增量最高的 12 台相机（日出）" loading="lazy" onerror="this.remove()">` : ''}</div>`).join('')
+    : '<div class="note">2026-12-15 起记录；第一份预报在 12-14 晚上 21:00 发布，结果在日出后约 2 小时生成。</div>';
 }
 
 async function load() {
