@@ -594,14 +594,14 @@ function renderTruth() {
     const d = dd.toISOString().slice(0, 10);
     if (d >= LOG_START) out.push(d);
   }
-  const get = async f => { try { const r = await fetch(LOG + f, { cache: 'no-cache' }); return r.ok ? r.json() : null; } catch (e) { return null; } };
+  const get = async f => { try { const r = await fetch(LOG + f + '?m=' + Math.floor(Date.now() / 60e3), { cache: 'no-store' }); return r.ok ? r.json() : null; } catch (e) { return null; } };
   TRUTH = await Promise.all(out.map(async d => {
-    // 有结果的日子基本不会再变：存本机不再下载。人工评价可能晚一两天才补上，所以三天内的没有人工评价时还会再取
+    // 每次都取最新：结果会被人工评价或判定规则改版更新（12-16 就改过）。本机存的一份只在没网、取不到时用
     const key = 'truth2:' + d, kept = JSON.parse(localStorage.getItem(key) || 'null');
-    if (kept && (kept.human || d < out[out.length - 3])) return kept;
     const [f, o] = await Promise.all([get(`forecasts/${d}.json`), get(`outcomes/${d}.json`)]);
+    if (!f && !o && kept) return kept;
     const x = { d, p: f && f.days && f.days[d] ? f.days[d].p : null, done: !!o, label: o ? o.label : null, human: o && o.human || null, cams: o ? o.cameras : null };
-    if (o || d < out[out.length - 2]) localStorage.setItem(key, JSON.stringify(x));   // 前天以前没结果的也不会再有了
+    if (o || d < out[out.length - 2]) localStorage.setItem(key, JSON.stringify(x));
     return x;
   }));
   renderTruth(); renderObs();
@@ -644,11 +644,11 @@ renderSunrise();
     if (d >= SR_START) out.push(d);
   }
   const prev = d => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() - 1); return x.toISOString().slice(0, 10); };
-  const get = async f => { try { const r = await fetch(LOG + f, { cache: 'no-cache' }); return r.ok ? r.json() : null; } catch (e) { return null; } };
+  const get = async f => { try { const r = await fetch(LOG + f + '?m=' + Math.floor(Date.now() / 60e3), { cache: 'no-store' }); return r.ok ? r.json() : null; } catch (e) { return null; } };
   const rows = await Promise.all(out.map(async d => {
     const key = 'srtruth1:' + d, kept = JSON.parse(localStorage.getItem(key) || 'null');
-    if (kept && (kept.human || d < out[out.length - 3])) return kept;
     const [f, o] = await Promise.all([get(`sunrise/forecasts/${prev(d)}.json`), get(`sunrise/outcomes/${d}.json`)]);
+    if (!f && !o && kept) return kept;
     const x = { d, p: f && f.days && f.days[d] ? f.days[d].p : null, done: !!o, label: o ? o.label : null, human: o && o.human || null };
     if (o || d < out[out.length - 2]) localStorage.setItem(key, JSON.stringify(x));
     return x;
