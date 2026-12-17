@@ -53,7 +53,8 @@
   .dist { color:var(--amber); }
 
   /* —— 开场：实时 3D —— */
-  .hero { position:relative; height:100vh; height:100svh; min-height:520px; max-height:1000px; overflow:hidden; background:#1a1512; }
+  /* 首屏至少占满一屏；文字多的时候往下长，不再盖住顶上那一排 */
+  .hero { position:relative; min-height:520px; min-height:min(100vh, 1000px); min-height:min(100svh, 1000px); display:flex; flex-direction:column; justify-content:flex-end; overflow:hidden; background:#1a1512; }
   .hero .sky { position:absolute; inset:0; transition: opacity 1.2s; }
   .hero iframe { position:absolute; inset:0; width:100%; height:100%; border:0; opacity:0; transition: opacity 1.4s ease; }
   .hero iframe.ready { opacity:1; }
@@ -78,7 +79,7 @@
  .music.off .wave { display:none; }
  .music:not(.off) .slash { display:none; }
   .datenav .today { border:1px solid rgba(255,255,255,.28); border-radius:999px; padding:5px 14px; margin-left:8px; }
-  .copy { position:absolute; left:0; right:0; bottom:calc(56px + env(safe-area-inset-bottom)); z-index:2; pointer-events:none; }
+  .copy { position:relative; z-index:2; pointer-events:none; padding-top:calc(76px + env(safe-area-inset-top) + 24px); padding-bottom:calc(56px + env(safe-area-inset-bottom)); }
   .copy .wrap { display:grid; grid-template-columns: 1fr auto; align-items:end; gap:40px; }
   .copy a, .copy button, .copy select { pointer-events:auto; }
   .big { font-size: clamp(64px, 11vw, 168px); font-weight:200; line-height:.9; letter-spacing:-.04em; margin:18px 0 0; }
@@ -179,8 +180,8 @@
     .mark span { display:none; }
     .datenav .cur { min-width:0; }
     .datenav .today { margin-left:2px; }
-    .hero { height:100vh; height:100svh; min-height:520px; }   /* 首屏占满：下面的内容要往上划才看到 */
-    .copy { bottom:calc(32px + env(safe-area-inset-bottom)); }
+    .hero { min-height:100vh; min-height:100svh; max-height:none; }   /* 首屏至少占满；文字多就往下长 */
+    .copy { padding-bottom:calc(32px + env(safe-area-inset-bottom)); }
     .copy .wrap { grid-template-columns: 1fr; gap:22px; }
     .meta { text-align:left; }
     .meta dl { justify-content:start; }
@@ -653,7 +654,8 @@ renderSunrise();
     if (o || d < out[out.length - 2]) localStorage.setItem(key, JSON.stringify(x));
     return x;
   }));
-  const shown = rows.filter(x => x.p != null || x.done).reverse();
+  // 过去的早上没有实测结果的（比如还没开始记录），整行不显示：没法对比
+  const shown = rows.filter(x => x.done || (x.p != null && x.d >= today)).reverse();
   if (!shown.length) {
     document.getElementById('srTruth').innerHTML = '';
     document.getElementById('srTruthNote').textContent = '从 2026-12-15 早上开始记录，冬天日出后约两小时（上午 10 点左右）出结果。';
