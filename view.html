@@ -284,6 +284,7 @@ const skyUniforms = {
   covL: { value: new Array(NPT).fill(0) }, covM: { value: new Array(NPT).fill(0) }, covH: { value: new Array(NPT).fill(0) },
   lit: { value: new THREE.Vector3(1, 1, 1) },   // 低/中/高云被阳光照到的程度（几何 × 上游透光）
   seed: { value: 0 },
+  glow: { value: 1 },   // 这天的晚霞可能性（0–1）：只有预报说会烧起来，云才染成大红；说'一点颜色'就只是淡淡的粉橙
 };
 const sky = new THREE.Mesh(new THREE.SphereGeometry(60000, 64, 32), new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false, uniforms: skyUniforms,
@@ -292,6 +293,7 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(60000, 64, 32), new THREE.Sh
     uniform vec3 sunDir; uniform float sunEl, eyeH, seed;
     uniform float covL[${NPT}], covM[${NPT}], covH[${NPT}];
     uniform vec3 lit;
+    uniform float glow;
     varying vec3 vDir;
     const float R = 6371000.;
     float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -341,6 +343,12 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(60000, 64, 32), new THREE.Sh
       float e = sunEl;
       vec3 sunC = e > 6. ? vec3(1.) : e > 1. ? mix(vec3(1.,.62,.32), vec3(1.), (e-1.)/5.) :
                   e > -1.5 ? mix(vec3(1.,.32,.16), vec3(1.,.62,.32), (e+1.5)/2.5) : mix(vec3(.85,.35,.45), vec3(1.,.32,.16), clamp((e+4.)/2.5, 0., 1.));
+      // 按预报的晚霞可能性收着染色：几何上照得到，不代表真的会红（上游的云、雾霾模型里看不全）
+      // 可能性 ≥75% 原样；40% 左右只剩一半饱和度、暗一点；很低就基本是灰白
+      float k = smoothstep(.15, .75, glow), lowS = 1. - smoothstep(4., 8., e);
+      float lum = dot(sunC, vec3(.3, .5, .2));
+      sunC = mix(vec3(lum) * vec3(1., .95, .93), sunC, mix(1., mix(.2, 1., k), lowS));
+      L *= mix(1., mix(.62, 1., k), lowS);
       float day = smoothstep(-6., 10., e);
       vec3 shade = mix(vec3(.16,.16,.22), vec3(.62,.66,.74), day);      // 背光、没照到的云
       // 前向散射：靠近太阳的云最亮，背对太阳的一侧只是灰白。太阳越低，整层云越容易被染色、越亮
@@ -2553,6 +2561,7 @@ function applyClouds(ms, az, el) {
   const r = (!manual && SS.prob(fc, ms)) || SS.score({ L, M, H, P });
   const v = document.getElementById('verdict');
   const score = r.score, txt = r.text;
+  skyUniforms.glow.value = score;
   glowPct = Math.round(score * 100); glowRaw = r.raw ?? score;   // 打分时连没校准的原值一起存，校准只用原值，不会越校越偏
   // 收起时右边一句很短的话（一行放得下）；点开详情再看完整的解释
   const tip = score >= 0.6 ? '落山后 5–20 分钟云底会被染红，别太早走'
