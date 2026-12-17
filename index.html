@@ -654,8 +654,8 @@ renderSunrise();
     if (o || d < out[out.length - 2]) localStorage.setItem(key, JSON.stringify(x));
     return x;
   }));
-  // 过去的早上没有实测结果的（比如还没开始记录），整行不显示：没法对比
-  const shown = rows.filter(x => x.done || (x.p != null && x.d >= today)).reverse();
+  // 没法对比的整行不显示：没有前晚预报的（还没开始记录），或者过去的早上没有实测结果的
+  const shown = rows.filter(x => x.p != null && (x.done || x.d >= today)).reverse();
   if (!shown.length) {
     document.getElementById('srTruth').innerHTML = '';
     document.getElementById('srTruthNote').textContent = '从 2026-12-15 早上开始记录，冬天日出后约两小时（上午 10 点左右）出结果。';
