@@ -116,7 +116,8 @@
   .srTruthH span { font-weight:400; color:var(--muted); font-size:12px; margin-left:10px; }
   .tblock + .tblock { margin-top:30px; }
   .truth .tr[data-img] { cursor:pointer; } .truth .tr.on { background:rgba(255,255,255,.04); }
-  .camfig { margin:16px 0 0; max-width:720px; } .camfig img { width:100%; border-radius:4px; display:block; }
+  .camlist { margin-top:8px; }
+  .camfig { margin:16px 0 0; max-width:720px; scroll-margin-top:80px; } .camfig img { width:100%; border-radius:4px; display:block; }
   .camfig figcaption { color:var(--muted); font-size:12px; margin-top:6px; }
   @media (max-width:560px) { .srrow { display:flex; overflow-x:auto; scroll-snap-type:x mandatory; margin-right:-20px; padding-right:20px; } .srday { flex:0 0 96px; scroll-snap-align:start; } }
   .meta { text-align:right; font-size:13px; color:var(--fg-2); }
@@ -277,13 +278,13 @@
         <div class="srTruthH">晚霞 · 日落<span>当天上午 9:00 的预报</span></div>
         <div class="truth" id="truth"></div>
         <p class="truthNote" id="truthNote"></p>
-        <figure class="camfig" id="camFig" hidden><img alt="交通摄像头画面" onerror="this.parentNode.hidden=true"><figcaption></figcaption></figure>
+        <div class="camlist" id="camFig" hidden></div>
       </div>
       <div class="tblock">
         <div class="srTruthH">朝霞 · 日出<span>前一晚 21:00 的预报</span></div>
         <div class="truth" id="srTruth"></div>
         <p class="truthNote" id="srTruthNote"></p>
-        <figure class="camfig" id="srCamFig" hidden><img alt="交通摄像头画面" onerror="this.parentNode.hidden=true"><figcaption></figcaption></figure>
+        <div class="camlist" id="srCamFig" hidden></div>
       </div>
     </div>
   </section>
@@ -547,17 +548,22 @@ const labHTML = l => l ? `<span class="lab ${l}">${OBS_NAME[l]}</span>` : '<span
 const obsLab = x => x.human || x.label;
 // 对照表配摄像头拼图（那天最红的 12 个摄像头）。图只在 App 里（公开网页不带 verify/），载不到就不显示、行也不能点
 function camRows(tableId, figId, src, what) {
-  const fig = document.getElementById(figId), img = fig.querySelector('img'), cap = fig.querySelector('figcaption');
+  // 每一天的摄像头拼图都排出来（新到旧）；点表里的日期跳到那一天。图只在 App / 私人 artifact 里有，载不到的那天不显示
+  const box = document.getElementById(figId);
   const rows = [...document.querySelectorAll(`#${tableId} .tr[data-d]`)];
-  const show = r => {
-    rows.forEach(x => x.classList.toggle('on', x === r));
-    img.src = src(r.dataset.d); cap.textContent = `${cn(r.dataset.d)} · ${what}最红的 12 个交通摄像头（点上面的日期换一天）`; fig.hidden = false;
-  };
-  let first = true;
-  rows.forEach(r => {                                    // 表是新到旧排的：第一张载到的图就是最近一天
-    const t = new Image();
-    t.onload = () => { r.dataset.img = 1; r.onclick = () => show(r); if (first) { first = false; show(r); } };
-    t.src = src(r.dataset.d);
+  box.innerHTML = ''; box.hidden = true;
+  rows.forEach(r => {
+    const d = r.dataset.d, f = document.createElement('figure'), img = new Image(), cap = document.createElement('figcaption');
+    f.className = 'camfig'; f.hidden = true;
+    const lab = r.querySelector('span:last-child .lab');
+    img.alt = `${cn(d)} 交通摄像头画面`;
+    cap.textContent = `${wk(d)} ${cn(d)} · ${what}最红的 12 个交通摄像头${lab ? ` · 实际：${lab.textContent}` : ''}`;
+    img.onload = () => {
+      f.hidden = false; box.hidden = false; r.dataset.img = 1;
+      r.onclick = () => { rows.forEach(x => x.classList.toggle('on', x === r)); f.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    };
+    img.src = src(d);
+    f.append(img, cap); box.append(f);
   });
 }
 function renderObs() {
