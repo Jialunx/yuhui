@@ -94,7 +94,7 @@
   .conf.vis { margin-top:4px; }
   .conf.obs { margin-top:4px; }
   .lab { display:inline-block; padding:1px 8px; border-radius:999px; font-size:12px; font-weight:600; }
-  .lab.burn { background:#e8935a; color:#1a1210; } .lab.meh { background:rgba(232,147,90,.25); color:#f2c19c; }
+  .lab.burn { background:#e8935a; color:#1a1210; } .lab.good { background:rgba(232,147,90,.55); color:#1a1210; } .lab.meh { background:rgba(232,147,90,.25); color:#f2c19c; }
   .lab.grey { background:rgba(255,255,255,.1); color:var(--fg-2); } .lab.na { background:none; color:var(--muted); font-weight:400; }
   .truth { display:grid; gap:2px; max-width:720px; }
   .truth .tr { display:grid; grid-template-columns: 92px 1fr 40px 92px 92px; align-items:center; gap:14px; padding:9px 0; border-bottom:1px solid rgba(255,255,255,.07); font-size:13px; }
@@ -542,7 +542,7 @@ render();
 // —— 预报 vs 实测：从公开存档仓库读（每天日落后自动推送），App 不用重装也能看到最新结果 ——
 const LOG = 'https://raw.githubusercontent.com/Jialunx/london-sunset-log/main/';
 const LOG_START = '2026-12-11';
-const OBS_NAME = { burn: '火烧云', meh: '有一点颜色', grey: '没有晚霞' };
+const OBS_NAME = { burn: '火烧云', good: '还不错', meh: '有一点颜色', grey: '没有晚霞' };
 const labHTML = l => l ? `<span class="lab ${l}">${OBS_NAME[l]}</span>` : '<span class="lab na">摄像头太少</span>';
 // 实际结果以人看到的为准（有人工评价时），没有就用摄像头自动判定
 const obsLab = x => x.human || x.label;
@@ -616,7 +616,7 @@ function renderTruth() {
 
 // —— 朝霞（日出）：预报 + 准不准 ——
 const SR_START = '2026-12-15';
-const SR_NAME = { burn: '火烧云', meh: '有一点颜色', grey: '没有朝霞' };
+const SR_NAME = { burn: '火烧云', good: '还不错', meh: '有一点颜色', grey: '没有朝霞' };
 const srLab = l => l ? `<span class="lab ${l}">${SR_NAME[l]}</span>` : '<span class="lab na">摄像头太少</span>';
 let SRW = null;
 function renderSunrise() {

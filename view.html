@@ -2588,7 +2588,7 @@ function updateRate() {
   el.hidden = false;
   const all = ratings(), mine = all.find(x => x.d === d && x.spot === spot.id);
   if (mine) {
-    const name = { burn: '烧起来了', meh: '一般', grey: '灰的' }[mine.r];
+    const name = { burn: '烧起来了', good: '还不错', meh: '一般', grey: '灰的' }[mine.r];
     el.innerHTML = `<span class="q done">✓ 已记录：${name}（预报 ${mine.pct}%）· 共 ${all.length} 次</span><button id="rUndo">改</button><button id="rCopy">复制记录</button>`;
     document.getElementById('rUndo').onclick = () => { localStorage.setItem(RKEY, JSON.stringify(all.filter(x => x !== mine && !(x.d === d && x.spot === spot.id)))); updateRate(); };
     document.getElementById('rCopy').onclick = () => {
@@ -2598,7 +2598,7 @@ function updateRate() {
     };
     return;
   }
-  el.innerHTML = `<span class="q">这次晚霞实际怎么样？</span><button class="b1" data-r="burn">🔥 烧起来了</button><button data-r="meh">一般</button><button data-r="grey">灰的</button>`;
+  el.innerHTML = `<span class="q">这次晚霞实际怎么样？</span><button class="b1" data-r="burn">🔥 烧起来了</button><button data-r="good">还不错</button><button data-r="meh">一般</button><button data-r="grey">灰的</button>`;
   el.querySelectorAll('button[data-r]').forEach(b => b.onclick = () => {
     const rec = { d, spot: spot.id, r: b.dataset.r, pct: glowPct, raw: glowRaw, at: new Date().toISOString(), fc: lastFc };
     localStorage.setItem(RKEY, JSON.stringify([...ratings().filter(x => !(x.d === d && x.spot === spot.id)), rec]));

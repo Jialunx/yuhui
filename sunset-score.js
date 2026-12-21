@@ -108,7 +108,7 @@ const SS = (() => {
       const E = [0, 0.15, 0.3, 0.5, 0.7, 1.0], PRIOR = 4, pts = [[0, 0]];
       for (let b = 0; b < E.length - 1; b++) {
         const c = (E[b] + E[b + 1]) / 2, inb = rs.filter(x => x.v >= E[b] && (x.v < E[b + 1] || b === E.length - 2));
-        const hit = inb.reduce((a, x) => a + (x.r === 'burn' ? 1 : x.r === 'meh' ? 0.5 : 0), 0);
+        const hit = inb.reduce((a, x) => a + (x.r === 'burn' ? 1 : x.r === 'good' ? 0.75 : x.r === 'meh' ? 0.5 : 0), 0);
         pts.push([c, (hit + PRIOR * c) / (inb.length + PRIOR)]);
       }
       pts.push([1, Math.max(pts[pts.length - 1][1], 0.95)]);

@@ -748,7 +748,7 @@ function renderTruth() {
   const cal = (CAL.cal || {});
   document.getElementById('truthSub').innerHTML = `约 900 台 TfL 相机。日落前 100 min 以晴空帧确定天空区域与色彩基线；日落前 10 min 至后 20 min 每 10 min 采样，计算天空区域暖色像素占比相对基线的增量，取各相机第 90 百分位定级。用户评分并入。
     已检验 <b>${n}</b> d${cal.days >= 30 ? `；Brier = ${cal.brier}` : '；≥ 30 d 后启用校准'}。`;
-  const name = { burn: '显著', meh: '一般', grey: '无' };
+  const name = { burn: '显著', good: '较好', meh: '一般', grey: '无' };
   document.getElementById('truth').innerHTML = rec.length ? rec.map(r => `<div class="card">
     <div style="display:flex;justify-content:space-between;align-items:baseline"><b class="num">${r.d}</b><span class="num">p = ${r.pct != null ? pct(r.pct) : '—'}</span></div>
     <div class="note">${r.label ? `观测：<b style="color:var(--fg)">${name[r.label]}</b> · P90 ${pct(r.p90)} · 有效相机 ${r.n}` : '待观测'}</div>
